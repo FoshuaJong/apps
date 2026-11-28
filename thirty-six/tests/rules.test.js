@@ -6,7 +6,7 @@ import { DECK } from '../deck.js';
 import {
   addSeat, applyAction, cardById, cardText, cleanName, createRoom, isOutOfCards,
   nextDrawer, publicView, RuleError, setCards, STICKERS, textSegments, timerRemaining,
-  canProposeMoveOn, moveOnTarget, upcomingCard,
+  canProposeMoveOn, canProposeWrapUp, moveOnTarget, upcomingCard, wrapUpPlan,
 } from '../rules.js';
 
 const T0 = 1_700_000_000_000;
@@ -387,6 +387,164 @@ test('the ending is fixed when the room is created; players cannot toggle it', (
   const s = playing(0, { finale: true });
   throwsCode(() => act(s, 1, { type: 'finale', on: false }), 'BAD_ACTION');
   assert.equal(createRoom({ code: 'ABC234', now: T0 }).settings.finale, false);
+});
+
+// ─── Wrapping up ──────────────────────────────────────────────────────────────
+
+function wrapUp(s, by = 0, now = T0) {
+  s = act(s, by, { type: 'propose', kind: 'wrapUp' }, now);
+  return act(s, 1 - by, { type: 'respond', accept: true }, now);
+}
+
+const ids = (s) => (s.wrapped || []).map((w) => w.cardId);
+
+test('wrapping up needs both people, then every card left counts as passed', () => {
+  let s = playing(0);
+  for (let i = 0; i < 14; i++) s = playCard(s); // all of Set I, two of Set II
+  assert.ok(canProposeWrapUp(s));
+  assert.deepEqual(wrapUpPlan(s), { cards: 22, ending: null });
+
+  s = act(s, 1, { type: 'propose', kind: 'wrapUp' }, T0 + 1000);
+  throwsCode(() => act(s, 0, { type: 'draw' }), 'PROPOSAL_PENDING');
+  throwsCode(() => act(s, 1, { type: 'propose', kind: 'moveOn' }), 'PROPOSAL_PENDING');
+  s = act(s, 0, { type: 'respond', accept: false });
+  assert.equal(s.phase, 'play');
+  assert.deepEqual(s.wrapped, []);
+
+  s = wrapUp(s, 1, T0 + 2000);
+  assert.equal(s.phase, 'done');
+  assert.equal(s.finishedAt, T0 + 2000);
+  assert.equal(s.played.length, 14);
+  assert.deepEqual(ids(s), [...setCards(s, 1).slice(2), ...setCards(s, 2)]);
+  assert.deepEqual(s.wrapped[0], { cardId: 'q15', set: 1 });
+  s.sets.forEach((entry, i) => assert.equal(entry.next, setCards(s, i).length));
+  assert.equal(canProposeWrapUp(s), false);
+});
+
+test('wrapping up mid-card keeps the answers given and passes the rest', () => {
+  let s = playing(0);
+  for (let i = 0; i < 10; i++) s = playCard(s);
+  s = act(s, 0, { type: 'draw' });
+  s = act(s, 0, { type: 'flip' });
+  assert.equal(s.current.cardId, 'q11');
+  s = act(s, 0, { type: 'timer', target: 0 }, T0);
+  s = act(s, 0, { type: 'done', target: 0 }, T0 + 60_000);
+  s = act(s, 1, { type: 'timer', target: 1 }, T0 + 61_000);
+  s = act(s, 0, { type: 'sticker', emoji: STICKERS[0] });
+  s = wrapUp(s, 0, T0 + 90_000);
+
+  assert.equal(s.phase, 'done');
+  const q11 = s.played.at(-1);
+  assert.equal(q11.cardId, 'q11');
+  assert.deepEqual(q11.status, { 0: 'answered', 1: 'passed' });
+  assert.equal(q11.stickers[0], STICKERS[0]);
+  assert.equal(q11.resolvedAt, T0 + 90_000);
+  assert.equal(ids(s)[0], 'q12');
+  assert.equal(s.current, null);
+});
+
+test('a drawn card nobody has flipped goes back with the rest', () => {
+  let s = playing(0);
+  s = playCard(s);
+  s = act(s, 1, { type: 'draw' });
+  assert.equal(wrapUpPlan(s).cards, 35);
+  s = wrapUp(s, 0);
+  assert.equal(s.played.length, 1);
+  assert.deepEqual(ids(s).slice(0, 2), ['q2', 'q3']);
+  assert.equal(ids(s).length, 35);
+});
+
+test('with the ending on, wrapping up keeps it for last; wrapping up again passes it', () => {
+  let s = playing(0, { finale: true });
+  for (let i = 0; i < 5; i++) s = playCard(s);
+  assert.deepEqual(wrapUpPlan(s), { cards: 31, ending: 'keep' });
+  s = wrapUp(s);
+  assert.equal(s.phase, 'play');
+  assert.equal(ids(s).length, 31);
+  assert.equal(upcomingCard(s).cardId, 'finale');
+  assert.equal(nextDrawer(s), 1); // Joshua drew card 5, so it's Hana's turn
+  assert.equal(canProposeMoveOn(s), false);
+
+  // Only the ending is left now, so another wrap-up passes it.
+  assert.deepEqual(wrapUpPlan(s), { cards: 0, ending: 'pass' });
+  s = wrapUp(s, 1, T0 + 5000);
+  assert.equal(s.phase, 'done');
+  assert.deepEqual(s.wrapped.at(-1), { cardId: 'finale', set: 'finale' });
+  assert.equal(s.finaleDrawn, true);
+});
+
+test('after wrapping up, the ending plays as normal and can be sat out', () => {
+  let s = playing(0, { finale: true });
+  s = playCard(s);
+  s = wrapUp(s);
+  const drawer = nextDrawer(s);
+  s = act(s, drawer, { type: 'draw' });
+  assert.equal(s.current.cardId, 'finale');
+  s = act(s, drawer, { type: 'flip' });
+  s = act(s, 0, { type: 'pass', target: 0 });
+  s = act(s, 1, { type: 'pass', target: 1 });
+  assert.ok(isOutOfCards(s));
+  assert.equal(canProposeWrapUp(s), false); // nothing left; "finish" shows the table
+  s = act(s, 0, { type: 'finish' });
+  assert.equal(s.phase, 'done');
+  assert.deepEqual(s.played.at(-1).status, { 0: 'passed', 1: 'passed' });
+  assert.ok(!ids(s).includes('finale'));
+});
+
+test('wrapping up while the ending is on the table passes whatever is left of it', () => {
+  let s = playing(0, { finale: true });
+  for (let i = 0; i < 36; i++) s = playCard(s);
+  const drawer = nextDrawer(s);
+  s = act(s, drawer, { type: 'draw' });
+  s = act(s, drawer, { type: 'flip' });
+  s = act(s, 0, { type: 'timer', target: 'shared' }, T0);
+  assert.deepEqual(wrapUpPlan(s), { cards: 0, ending: 'pass' });
+  s = wrapUp(s, 0, T0 + 30_000);
+  assert.equal(s.phase, 'done');
+  const ending = s.played.at(-1);
+  assert.equal(ending.cardId, 'finale');
+  assert.deepEqual(ending.status, { 0: 'passed', 1: 'passed' });
+  assert.deepEqual(s.wrapped, []);
+});
+
+test('wrapping up only happens during play, once there is something left', () => {
+  throwsCode(() => act(seated(), 0, { type: 'propose', kind: 'wrapUp' }), 'CANNOT_WRAP_UP');
+  let s = playing(0);
+  assert.ok(canProposeWrapUp(s)); // even before the first card
+  for (let i = 0; i < 36; i++) s = playCard(s);
+  throwsCode(() => act(s, 0, { type: 'propose', kind: 'wrapUp' }), 'CANNOT_WRAP_UP');
+  s = act(s, 0, { type: 'finish' });
+  throwsCode(() => act(s, 0, { type: 'propose', kind: 'wrapUp' }), 'CANNOT_WRAP_UP');
+});
+
+test('if the last card finishes while a wrap-up is waiting, agreeing just shows the table', () => {
+  let s = playing(0);
+  for (let i = 0; i < 35; i++) s = playCard(s);
+  const drawer = nextDrawer(s);
+  s = act(s, drawer, { type: 'draw' });
+  s = act(s, drawer, { type: 'flip' });
+  s = act(s, 0, { type: 'propose', kind: 'wrapUp' });
+  while (!s.current.resolved) s = act(s, 0, { type: 'done', target: s.current.active });
+  s = act(s, 1, { type: 'respond', accept: true }, T0 + 1);
+  assert.equal(s.phase, 'done');
+  assert.equal(s.played.length, 36);
+  assert.deepEqual(s.wrapped, []);
+});
+
+test('rooms saved before wrap-up existed can still wrap up', () => {
+  let s = playing(0);
+  s = playCard(s);
+  delete s.wrapped;
+  s = wrapUp(s);
+  assert.equal(ids(s).length, 35);
+});
+
+test('starting over clears the wrapped-up cards', () => {
+  let s = wrapUp(playing(0));
+  s = act(s, 0, { type: 'propose', kind: 'restart' });
+  s = act(s, 1, { type: 'respond', accept: true });
+  assert.deepEqual(s.wrapped, []);
+  assert.equal(s.phase, 'rps');
 });
 
 // ─── Colours ──────────────────────────────────────────────────────────────────

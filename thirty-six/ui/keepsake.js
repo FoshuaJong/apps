@@ -1,6 +1,7 @@
 // The end table: every played card scattered in three loose piles with the
-// stickers on top, plus a "Save image" export drawn on a canvas at a fixed
-// size so the text stays sharp when zoomed and doesn't depend on window size.
+// stickers on top (after a wrap-up, the cards nobody drew lie face down as
+// passed), plus a "Save image" export drawn on a canvas at a fixed size so
+// the text stays sharp when zoomed and doesn't depend on window size.
 
 import { DECK } from '../deck.js';
 import { cardById, cardText, setCards } from '../rules.js';
@@ -25,7 +26,11 @@ const EXPORT_SCALE = 1.5;
 /** Deterministic layout shared by the screen and the export. */
 export function keepsakeLayout(view) {
   const items = [];
-  view.played.forEach((p, order) => {
+  // Cards nobody drew because the game was wrapped up count as passed: they
+  // sit face down in their places, under the cards that were played.
+  const passed = Object.fromEntries(view.seats.map((_, i) => [i, 'passed']));
+  const wrapped = (view.wrapped || []).map((w) => ({ cardId: w.cardId, set: w.set, status: passed, stickers: {}, unplayed: true }));
+  [...wrapped, ...view.played].forEach((p, order) => {
     const r = seeded(`${view.code}:${p.cardId}:${view.startedAt || 0}`);
     let x;
     let y;
@@ -45,7 +50,7 @@ export function keepsakeLayout(view) {
       rot = (r() - 0.5) * 16;
     }
     const allPassed = Object.values(p.status).every((s) => s === 'passed');
-    items.push({ p, card: cardById(p.cardId), x, y, rot, z: order, back: allPassed });
+    items.push({ p, card: cardById(p.cardId), x, y, rot, z: order, back: allPassed, unplayed: Boolean(p.unplayed) });
   });
   return items;
 }
@@ -55,6 +60,8 @@ export function keepsakeSummary(view) {
   for (const p of view.played) {
     for (const st of Object.values(p.status)) if (counts[st] !== undefined) counts[st] += 1;
   }
+  // Same unit as above (one per person per card) for the cards wrapped up.
+  counts.passed += (view.wrapped || []).length * view.seats.length;
   const names = view.seats.map((s) => s.name).join(' & ');
   const date = new Date(view.finishedAt || Date.now()).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   const minutes = view.startedAt && view.finishedAt ? Math.max(1, Math.round((view.finishedAt - view.startedAt) / 60000)) : null;
@@ -93,7 +100,7 @@ export class Keepsake {
     if (!done) return;
     const summary = keepsakeSummary(view);
     setText(this.line, [summary.names, summary.date, summary.duration, summary.tally].filter(Boolean).join('  ·  '));
-    const key = JSON.stringify([view.played, view.seats, view.startedAt]);
+    const key = JSON.stringify([view.played, view.wrapped, view.seats, view.startedAt]);
     if (key !== this.key) {
       this.key = key;
       this.renderCards(view);
@@ -106,7 +113,7 @@ export class Keepsake {
     for (const item of keepsakeLayout(view)) {
       const { p, card } = item;
       const setClass = p.set === 'finale' ? 'set-finale' : `set-${p.set}`;
-      const el = h('div', { class: `ks-card ${setClass}${item.back ? ' back' : ''}`, attrs: { tabindex: '0' } });
+      const el = h('div', { class: `ks-card ${setClass}${item.back ? ' back' : ''}${item.unplayed ? ' unplayed' : ''}`, attrs: { tabindex: '0' } });
       el.style.left = `${item.x}px`;
       el.style.top = `${item.y}px`;
       el.style.zIndex = String(10 + item.z);
@@ -249,12 +256,26 @@ function drawCard(ctx, item, t) {
   ctx.rotate((item.rot * Math.PI) / 180);
   ctx.translate(-CARD_W / 2, -CARD_H / 2);
 
-  ctx.shadowColor = t.shadow;
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 5;
+  ctx.shadowColor = item.unplayed ? 'rgba(0,0,0,0.12)' : t.shadow;
+  ctx.shadowBlur = item.unplayed ? 6 : 14;
+  ctx.shadowOffsetY = item.unplayed ? 2 : 5;
   roundRect(ctx, 0, 0, CARD_W, CARD_H, 14);
-  ctx.fillStyle = item.back ? color : t.face;
-  ctx.fill();
+  if (item.unplayed) {
+    // Same as the screen: the set colour mixed into the background, solid.
+    ctx.fillStyle = t.bg;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = t.bg2;
+    ctx.fill();
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.globalAlpha = 0.5; // the emblem and label below
+  } else {
+    ctx.fillStyle = item.back ? color : t.face;
+    ctx.fill();
+  }
   ctx.shadowColor = 'transparent';
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = t.edge;

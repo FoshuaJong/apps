@@ -560,6 +560,7 @@ body[data-theme="tabletop"] .pcard.has-ac .face.front { box-shadow: inset 0 0 0 
 /* Footnote: move on, proposals */
 .footnote { position: absolute; left: 0; right: 0; top: 846px; display: flex; justify-content: center; align-items: center; gap: 14px; z-index: 4; font-size: 18px; }
 .foot-text { color: var(--muted); font-weight: 700; }
+.foot-sep { color: var(--muted); font-weight: 800; opacity: .6; }
 .prompt {
   display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 22px; border-radius: 999px;
   background: var(--panel-bg); border: 2px solid var(--panel-border); box-shadow: var(--shadow-soft); font-weight: 800;
@@ -680,6 +681,13 @@ body[data-theme="stargazing"] .drawer { background: #1e1c4d; }
 .ks-card:hover, .ks-card:focus-visible { transform: rotate(0deg) scale(2.05); z-index: 200 !important; }
 .ks-card.back { background: var(--back); display: grid; place-items: center; }
 .ks-card.back::before { display: none; }
+/* Cards nobody reached before wrapping up: still "passed", but quiet, so the played ones stand out.
+   Solid (not see-through) so overlapping cards don't show through each other. */
+.ks-card.back.unplayed {
+  background: color-mix(in srgb, var(--back) 45%, color-mix(in srgb, var(--x-bg), var(--x-bg2)));
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .12);
+}
+.ks-card.back.unplayed > * { opacity: .5; }
 .ks-emblem { font-family: var(--font-card); font-weight: 600; font-size: 46px; color: var(--set-ink); }
 .ks-passed { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 800; color: var(--set-ink); letter-spacing: .1em; text-transform: uppercase; }
 .ks-num { font-family: var(--font-card); font-weight: 600; font-size: 24px; line-height: 1; display: block; }

@@ -54,14 +54,15 @@ export class HistoryDrawer {
   render(force) {
     const v = this.view;
     if (!v) return;
-    const key = JSON.stringify([v.played, v.current && v.current.flipped ? [v.current.cardId, v.current.status, v.current.stickers] : null, v.sets, v.seats]);
+    const key = JSON.stringify([v.played, v.current && v.current.flipped ? [v.current.cardId, v.current.status, v.current.stickers] : null, v.sets, v.wrapped, v.seats]);
     if (!force && key === this.key) return;
     this.key = key;
     clear(this.list);
 
     const entries = v.played.map((p) => ({ ...p, live: false }));
     if (v.current && v.current.flipped) entries.push({ ...v.current, live: true });
-    if (!entries.length) {
+    const wrapped = v.wrapped || [];
+    if (!entries.length && !wrapped.length) {
       this.list.append(h('p', { class: 'drawer-empty', text: 'Nothing yet. The first card will show up here.' }));
       return;
     }
@@ -70,10 +71,12 @@ export class HistoryDrawer {
     for (const set of groups) {
       const items = entries.filter((e) => e.set === set);
       const skipped = set === 'finale' ? [] : v.sets[set].skipped;
-      if (!items.length && !skipped.length) continue;
+      const passedAtEnd = wrapped.filter((w) => w.set === set).map((w) => w.cardId);
+      if (!items.length && !skipped.length && !passedAtEnd.length) continue;
       const section = h('section', { class: `drawer-set set-${set === 'finale' ? 'finale' : set}` }, h('h3', { text: setLabel(set) }));
       for (const e of items) section.append(this.entry(e));
       if (skipped.length) section.append(h('p', { class: 'drawer-skipped', text: skippedText(skipped) }));
+      if (passedAtEnd.length) section.append(h('p', { class: 'drawer-skipped', text: wrappedText(passedAtEnd) }));
       this.list.append(section);
     }
   }
@@ -112,13 +115,26 @@ export class HistoryDrawer {
   }
 }
 
-function skippedText(ids) {
+/** "Card 5", "Cards 9 to 12" or "Cards 3, 7"; "The ending" for the ending. */
+function cardRange(ids) {
   const nums = ids.map((id) => cardById(id).n).filter(Boolean);
-  if (!nums.length) return '';
+  if (!nums.length) return ids.length ? { text: 'The ending', one: true } : null;
   const first = nums[0];
   const last = nums[nums.length - 1];
   const contiguous = last - first + 1 === nums.length;
-  const range = nums.length === 1 ? `Card ${first}` : contiguous ? `Cards ${first} to ${last}` : `Cards ${nums.join(', ')}`;
-  return `${range} ${nums.length === 1 ? "wasn't" : "weren't"} drawn. You moved on.`;
+  const text = nums.length === 1 ? `Card ${first}` : contiguous ? `Cards ${first} to ${last}` : `Cards ${nums.join(', ')}`;
+  return { text, one: nums.length === 1 };
+}
+
+function skippedText(ids) {
+  const r = cardRange(ids);
+  if (!r) return '';
+  return `${r.text} ${r.one ? "wasn't" : "weren't"} drawn. You moved on.`;
+}
+
+function wrappedText(ids) {
+  const r = cardRange(ids);
+  if (!r) return '';
+  return `${r.text} ${r.one ? "wasn't" : "weren't"} drawn. You wrapped up, so ${r.one ? 'it counts' : 'they count'} as passed.`;
 }
 

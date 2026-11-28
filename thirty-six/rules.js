@@ -133,6 +133,7 @@ export function createRoom({ code, now, finale = false }) {
     setIdx: 0,
     sets: DECK.sets.map(() => ({ next: 0, skipped: [] })),
     finaleDrawn: false,
+    wrapped: [], // [{ cardId, set }] cards nobody drew because the game was wrapped up; they count as passed
     current: null,
     played: [],
     proposal: null,
@@ -257,6 +258,33 @@ function hasCardsAfter(state, setIdx) {
   return false;
 }
 
+/**
+ * What wrapping up would do right now, or null when there's nothing to wrap
+ * up (not playing, or every card has been played and the table is next).
+ *   cards:  undrawn question cards that would count as passed
+ *   ending: null (room has none), 'keep' (it still comes last) or 'pass'
+ * The ending survives a wrap-up while questions are left, so it still gets
+ * its moment; wrapping up again once it's the only thing left passes it too.
+ */
+export function wrapUpPlan(state) {
+  if (state.phase !== 'play' || isOutOfCards(state)) return null;
+  const cur = state.current;
+  let cards = 0;
+  for (let i = 0; i < SET_COUNT; i++) cards += remainingInSet(state, i);
+  if (cur && !cur.flipped && cur.set !== 'finale') cards += 1;
+  let ending = null;
+  if (state.settings.finale) {
+    const questionInPlay = Boolean(cur && cur.set !== 'finale' && !cur.resolved);
+    const endingInPlay = Boolean(cur && cur.set === 'finale');
+    ending = !endingInPlay && (cards > 0 || questionInPlay) ? 'keep' : 'pass';
+  }
+  return { cards, ending };
+}
+
+export function canProposeWrapUp(state) {
+  return !state.proposal && wrapUpPlan(state) !== null;
+}
+
 /** Where "move on" leads: a set index or 'finale'. Used for the prompt wording. */
 export function moveOnTarget(state) {
   const from = currentSetForMoveOn(state);
@@ -278,11 +306,15 @@ export function moveOnTarget(state) {
  *   { type: 'undo' }
  *   { type: 'timer', target }      start / pause / resume; target = seat or 'shared'
  *   { type: 'sticker', emoji }     emoji from STICKERS, or null to remove
- *   { type: 'propose', kind }      kind = 'moveOn' | 'restart'
+ *   { type: 'propose', kind }      kind = 'moveOn' | 'wrapUp' | 'restart'
  *   { type: 'respond', accept }    answer the other person's proposal
  *   { type: 'cancel' }             withdraw your own proposal
  *   { type: 'color', color }       change your colour (any time; not one already taken)
  *   { type: 'finish' }             show the end table once the cards run out
+ *
+ * Wrapping up (agreed by both, any time during play) counts every card not
+ * yet answered as passed and goes to the end table, or to the ending first
+ * when the room has one and it hasn't come up yet. See wrapUpPlan.
  *
  * The eye-contact ending is chosen by whoever creates the room
  * (createRoom({ finale })) and can't be changed afterwards.
@@ -469,6 +501,8 @@ const HANDLERS = {
     if (state.proposal) fail('PROPOSAL_PENDING');
     if (kind === 'moveOn') {
       if (!canProposeMoveOn(state)) fail('CANNOT_MOVE_ON');
+    } else if (kind === 'wrapUp') {
+      if (!wrapUpPlan(state)) fail('CANNOT_WRAP_UP');
     } else if (kind === 'restart') {
       if (state.phase !== 'done') fail('WRONG_PHASE');
     } else {
@@ -484,6 +518,7 @@ const HANDLERS = {
     state.proposal = null;
     if (!accept) return;
     if (p.kind === 'moveOn') moveOn(state);
+    else if (p.kind === 'wrapUp') wrapUp(state, now);
     else if (p.kind === 'restart') restart(state, now);
   },
 
@@ -600,6 +635,45 @@ function moveOn(state) {
   let to = from + 1;
   while (to < SET_COUNT && setCards(state, to).length === 0) to += 1;
   state.setIdx = Math.min(to, SET_COUNT - 1);
+}
+
+function wrapUp(state, now) {
+  if (state.phase !== 'play') return;
+  // The plan is null if the last card finished while the proposal was open;
+  // then this just shows the table, same as "finish".
+  const plan = wrapUpPlan(state) || { cards: 0, ending: null };
+  const wrapped = state.wrapped || []; // rooms from before wrap-up existed have no list
+  const cur = state.current;
+  if (cur && !cur.flipped) {
+    // Nobody has read it yet, so it goes back with the rest of its set.
+    // The same person draws next if the ending is still to come.
+    wrapped.push({ cardId: cur.cardId, set: cur.set });
+    state.current = null;
+  } else if (cur) {
+    if (!cur.resolved) {
+      for (const s of cur.order) if (cur.status[s] !== 'answered') cur.status[s] = 'passed';
+      for (const key of Object.keys(cur.timers || {})) stopTimer(cur, key, now);
+      cur.resolved = true;
+      cur.resolvedAt = now;
+      cur.active = null;
+    }
+    finalizeCurrent(state);
+  }
+  for (let i = 0; i < SET_COUNT; i++) {
+    const ids = setCards(state, i);
+    const entry = state.sets[i];
+    for (const cardId of ids.slice(entry.next)) wrapped.push({ cardId, set: i });
+    entry.next = ids.length;
+  }
+  if (plan.ending === 'pass' && !state.finaleDrawn) {
+    wrapped.push({ cardId: DECK.finale.id, set: 'finale' });
+    state.finaleDrawn = true;
+  }
+  state.wrapped = wrapped;
+  if (upcomingCard(state) === null) {
+    state.phase = 'done';
+    state.finishedAt = now;
+  }
 }
 
 function restart(state, now) {

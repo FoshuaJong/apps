@@ -5,9 +5,10 @@ import { handleLinkedinApiRequest } from './linkedin_api.js';
 import { handleStaticRequest } from './static_proxy.js';
 import { handleDraculaApiRequest } from './dracula_flow_api.js';
 import { handleAramMetaApiRequest, scrapeAramMeta } from './aram_meta_api.js';
+import { handleThirtySixRequest, isThirtySixPath, ThirtySixRoom } from './thirty_six_api.js';
 
 // Named export required by Wrangler for Durable Object class resolution
-export { EDHClock };
+export { EDHClock, ThirtySixRoom };
 
 export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
@@ -28,6 +29,9 @@ export async function handleRequest(request, env, ctx) {
   }
   if (url.pathname.startsWith('/aram_meta/api/')) {
     return handleAramMetaApiRequest(request, env);
+  }
+  if (isThirtySixPath(url.pathname)) {
+    return handleThirtySixRequest(request, env);
   }
   return handleStaticRequest(request, env, ctx);
 }

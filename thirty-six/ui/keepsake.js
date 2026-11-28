@@ -22,6 +22,9 @@ const LABEL_Y = 200;
 const FINALE_POS = { x: 190, y: 118 }; // set aside, top left
 const ROMAN = ['I', 'II', 'III'];
 const EXPORT_SCALE = 1.5;
+// A card only lifts once the mouse settles on it, so sweeping across the
+// table to reach one card doesn't pop up the ones in between.
+const LIFT_DELAY_MS = 180;
 
 /** Deterministic layout shared by the screen and the export. */
 export function keepsakeLayout(view) {
@@ -81,14 +84,23 @@ export class Keepsake {
     this.title = h('h1', { class: 'ks-title', text: DECK.title });
     this.line = h('p', { class: 'ks-line' });
     this.cards = h('div', { class: 'ks-cards' });
+    // Invisible copies of each card's resting footprint, above the cards. They
+    // take the pointer, so a lifted (doubled) card never blocks its neighbours:
+    // whatever card you point at, by where it lies on the table, is the one shown.
+    this.hits = h('div', { class: 'ks-hits' });
+    this.lifted = null;
+    this.liftTimer = null;
+    this.pointerType = 'mouse';
     this.labels = h('div', { class: 'ks-labels', style: { top: `${LABEL_Y}px` } }, ROMAN.map((r, i) => h('span', { class: `ks-label set-${i}`, style: { left: `${CLUSTER_X[i]}px` }, text: `Set ${r}` })));
     this.saveBtn = h('button', { class: 'btn primary', on: { click: () => this.save() } }, icon('download', 16), h('span', { text: 'Save image' }));
     this.restartArea = h('div', { class: 'ks-restart' });
     this.historyBtn = h('button', { class: 'btn quiet', on: { click: () => this.deps.openHistory() } }, 'All the cards');
     this.el = h('div', { class: 'keepsake', hidden: true },
       h('header', { class: 'ks-head' }, this.title, this.line),
-      this.labels, this.cards,
+      this.labels, this.cards, this.hits,
       h('div', { class: 'ks-actions' }, this.historyBtn, this.restartArea, this.saveBtn));
+    // Tapping the table (not a card) puts a lifted card back down.
+    this.el.addEventListener('click', (e) => { if (!e.target.closest('.ks-hit')) this.drop(); });
     this.key = '';
   }
 
@@ -109,17 +121,25 @@ export class Keepsake {
   }
 
   renderCards(view) {
+    this.drop();
     clear(this.cards);
+    clear(this.hits);
     for (const item of keepsakeLayout(view)) {
       const { p, card } = item;
       const setClass = p.set === 'finale' ? 'set-finale' : `set-${p.set}`;
-      const el = h('div', { class: `ks-card ${setClass}${item.back ? ' back' : ''}${item.unplayed ? ' unplayed' : ''}`, attrs: { tabindex: '0' } });
-      el.style.left = `${item.x}px`;
-      el.style.top = `${item.y}px`;
-      el.style.zIndex = String(10 + item.z);
-      el.style.setProperty('--rot', `${item.rot}deg`);
+      const el = h('div', { class: `ks-card ${setClass}${item.back ? ' back' : ''}${item.unplayed ? ' unplayed' : ''}` });
+      const hit = h('div', { class: 'ks-hit', attrs: { tabindex: '0', role: 'button', 'aria-label': card.n ? `Card ${card.n}` : 'The ending' } });
       // Grow toward the middle of the board when lifted, so it stays on screen.
-      el.style.transformOrigin = `${item.x < BOARD_W / 3 ? 'left' : item.x > (BOARD_W * 2) / 3 ? 'right' : 'center'} ${item.y > BOARD_H * 0.6 ? 'bottom' : 'center'}`;
+      const origin = `${item.x < BOARD_W / 3 ? 'left' : item.x > (BOARD_W * 2) / 3 ? 'right' : 'center'} ${item.y > BOARD_H * 0.6 ? 'bottom' : 'center'}`;
+      for (const node of [el, hit]) {
+        node.style.left = `${item.x}px`;
+        node.style.top = `${item.y}px`;
+        node.style.zIndex = String(10 + item.z);
+        node.style.setProperty('--rot', `${item.rot}deg`);
+        node.style.transformOrigin = origin; // same origin, so the footprints line up
+      }
+      this.bindHit(hit, el);
+      this.hits.append(hit);
       if (item.back) {
         el.append(h('span', { class: 'ks-emblem', text: p.set === 'finale' ? '☾' : ROMAN[p.set] }), h('span', { class: 'ks-passed', text: 'passed' }));
       } else {
@@ -138,6 +158,40 @@ export class Keepsake {
       }
       this.cards.append(el);
     }
+  }
+
+  bindHit(hit, el) {
+    hit.addEventListener('pointerdown', (e) => { this.pointerType = e.pointerType; });
+    hit.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      clearTimeout(this.liftTimer);
+      this.liftTimer = setTimeout(() => this.lift(el), LIFT_DELAY_MS);
+    });
+    hit.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') this.drop(el);
+    });
+    // A click (mouse) lifts straight away; a tap (touch, pen) toggles.
+    hit.addEventListener('click', () => {
+      if (this.pointerType === 'mouse' || this.lifted !== el) this.lift(el);
+      else this.drop(el);
+    });
+    hit.addEventListener('focus', () => { if (hit.matches(':focus-visible')) this.lift(el); });
+    hit.addEventListener('blur', () => this.drop(el));
+  }
+
+  lift(el) {
+    clearTimeout(this.liftTimer);
+    if (this.lifted && this.lifted !== el) this.lifted.classList.remove('lifted');
+    this.lifted = el;
+    el.classList.add('lifted');
+  }
+
+  /** Put down `el` (or whichever card is lifted). */
+  drop(el = null) {
+    clearTimeout(this.liftTimer);
+    if (!this.lifted || (el && this.lifted !== el)) return;
+    this.lifted.classList.remove('lifted');
+    this.lifted = null;
   }
 
   renderRestart(view, you) {

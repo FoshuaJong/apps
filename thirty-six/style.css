@@ -671,14 +671,17 @@ body[data-theme="stargazing"] .drawer { background: #1e1c4d; }
 .ks-line { color: var(--muted); font-weight: 700; font-size: 21px; margin: 14px 0 0; white-space: pre; }
 .ks-labels { position: absolute; left: 0; right: 0; }
 .ks-label { position: absolute; transform: translateX(-50%); font-weight: 800; font-size: 16px; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
-.ks-cards { position: absolute; inset: 0; }
+.ks-cards { position: absolute; inset: 0; z-index: 0; }
+/* Pointer targets: each card's resting footprint, above all the cards (see keepsake.js). */
+.ks-hits { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.ks-hit { position: absolute; width: 200px; height: 134px; border-radius: 14px; transform: rotate(var(--rot)); cursor: zoom-in; outline: none; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
 .ks-card {
   position: absolute; width: 200px; height: 134px; border-radius: 14px; background: var(--face); color: var(--face-ink);
-  box-shadow: var(--shadow-card); padding: 18px 14px 10px; transform: rotate(var(--rot)); cursor: zoom-in;
+  box-shadow: var(--shadow-card); padding: 18px 14px 10px; transform: rotate(var(--rot)); pointer-events: none;
   transition: transform .28s var(--ease-out), box-shadow .28s ease; outline: none;
 }
 .ks-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 9px; border-radius: 14px 14px 0 0; background: var(--back); }
-.ks-card:hover, .ks-card:focus-visible { transform: rotate(0deg) scale(2.05); z-index: 200 !important; }
+.ks-card.lifted { transform: rotate(0deg) scale(2.05); z-index: 200 !important; }
 .ks-card.back { background: var(--back); display: grid; place-items: center; }
 .ks-card.back::before { display: none; }
 /* Cards nobody reached before wrapping up: still "passed", but quiet, so the played ones stand out.

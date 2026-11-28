@@ -169,6 +169,13 @@ export class Presence {
     ], { duration: 700, easing: 'ease-out' }).then(() => dot.remove());
   }
 
+  /** Someone changed colour: recolour their cursor straight away. */
+  syncColors(view) {
+    for (const [seat, entry] of this.remote) {
+      if (view.seats[seat]) entry.el.style.setProperty('--pc', colorHex(view.seats[seat].color));
+    }
+  }
+
   /** Forget a seat's cursor (e.g. they went offline). */
   syncOnline(online) {
     for (const [seat] of this.remote) {

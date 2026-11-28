@@ -360,7 +360,6 @@ test('with the ending on, a shared-timer together card follows Set III', () => {
   const drawer = nextDrawer(s);
   s = act(s, drawer, { type: 'draw' });
   assert.equal(s.current.cardId, 'finale');
-  throwsCode(() => act(s, 0, { type: 'finale', on: false }), 'ALREADY_DRAWN');
   s = act(s, drawer, { type: 'flip' });
   assert.ok(s.current.timers.shared);
   s = act(s, 1 - drawer, { type: 'timer', target: 'shared' }, T0); // either can start it
@@ -371,15 +370,38 @@ test('with the ending on, a shared-timer together card follows Set III', () => {
   assert.equal(s.played.at(-1).set, 'finale');
 });
 
-test('moving on from Set III goes to the ending only when it is switched on', () => {
-  let s = playing(0, { finale: false });
-  for (let i = 0; i < 25; i++) s = playCard(s);
-  assert.equal(canProposeMoveOn(s), false);
-  s = act(s, 0, { type: 'finale', on: true });
-  assert.equal(moveOnTarget(s), 'finale');
-  s = act(s, 0, { type: 'propose', kind: 'moveOn' });
-  s = act(s, 1, { type: 'finale', on: false }); // turning it off withdraws the proposal
-  assert.equal(s.proposal, null);
+test('moving on from Set III goes to the ending only when the room has one', () => {
+  let off = playing(0, { finale: false });
+  for (let i = 0; i < 25; i++) off = playCard(off);
+  assert.equal(canProposeMoveOn(off), false);
+
+  let on = playing(0, { finale: true });
+  for (let i = 0; i < 25; i++) on = playCard(on);
+  assert.equal(moveOnTarget(on), 'finale');
+  on = act(on, 0, { type: 'propose', kind: 'moveOn' });
+  on = act(on, 1, { type: 'respond', accept: true });
+  assert.equal(upcomingCard(on).cardId, 'finale');
+});
+
+test('the ending is fixed when the room is created; players cannot toggle it', () => {
+  const s = playing(0, { finale: true });
+  throwsCode(() => act(s, 1, { type: 'finale', on: false }), 'BAD_ACTION');
+  assert.equal(createRoom({ code: 'ABC234', now: T0 }).settings.finale, false);
+});
+
+// ─── Colours ──────────────────────────────────────────────────────────────────
+
+test('players can change colour during the game, but not to one already taken', () => {
+  let s = playing(0);
+  s = act(s, 0, { type: 'draw' });
+  s = act(s, 1, { type: 'color', color: 'mint' });
+  assert.equal(s.seats[1].color, 'mint');
+  throwsCode(() => act(s, 0, { type: 'color', color: 'mint' }), 'COLOR_TAKEN');
+  throwsCode(() => act(s, 0, { type: 'color', color: 'beige' }), 'BAD_COLOR');
+  s = act(s, 0, { type: 'color', color: 'pink' }); // Hana's old colour is free again
+  assert.equal(s.seats[0].color, 'pink');
+  s = act(s, 0, { type: 'color', color: 'pink' }); // re-picking your own is fine
+  assert.equal(s.current.cardId, 'q1'); // the game carries on untouched
 });
 
 // ─── Stickers ─────────────────────────────────────────────────────────────────

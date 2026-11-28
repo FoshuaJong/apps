@@ -1,14 +1,16 @@
-// Settings popover: theme (yours only), sound, the eye-contact ending (shared
-// by the room), copy link, leave.
+// Settings popover: theme (yours only), your colour, sound, copy link, leave.
+// The eye-contact ending isn't here on purpose: it's chosen once, by whoever
+// creates the room.
 
-import { h, icon, setText } from './dom.js';
-import { themePicker } from './lobby.js';
+import { h, icon } from './dom.js';
+import { colorPicker, themePicker } from './lobby.js';
 
 export class SettingsPopover {
   /**
    * @param {object} deps
    * @param {(action: object) => void} deps.act
    * @param {(theme: string) => void} deps.onTheme
+   * @param {(color: string) => void} deps.onColor
    * @param {() => void} deps.toggleMute
    * @param {() => boolean} deps.isMuted
    * @param {() => Promise<boolean>} deps.copyLink
@@ -16,15 +18,14 @@ export class SettingsPopover {
   constructor(deps) {
     this.deps = deps;
     this.themes = themePicker((theme) => deps.onTheme(theme));
+    this.colors = colorPicker({ onPick: (color) => deps.onColor(color) });
     this.sound = h('input', { type: 'checkbox', class: 'switch', on: { change: () => { deps.toggleMute(); this.sync(); } } });
-    this.finale = h('input', { type: 'checkbox', class: 'switch', on: { change: () => deps.act({ type: 'finale', on: this.finale.checked }) } });
-    this.finaleNote = h('span', { class: 'setting-note' });
     this.copyBtn = h('button', { class: 'btn quiet small', on: { click: () => this.copy() } }, icon('link', 14), h('span', { text: 'Copy room link' }));
     this.el = h('div', { class: 'popover settings', hidden: true, attrs: { role: 'dialog', 'aria-label': 'Settings' } },
       h('h2', { class: 'popover-title', text: 'Settings' }),
       h('span', { class: 'form-label', text: 'Theme · only on your screen' }), this.themes.el,
+      h('span', { class: 'form-label', text: 'Your colour' }), this.colors.el,
       h('label', { class: 'setting-row' }, h('span', { text: 'Sounds' }), this.sound),
-      h('label', { class: 'setting-row' }, h('span', {}, h('span', { text: 'Eye-contact ending' }), this.finaleNote), this.finale),
       h('div', { class: 'setting-links' }, this.copyBtn, h('a', { class: 'link', href: '/thirty-six/', text: 'Leave room' })));
     document.addEventListener('pointerdown', (e) => {
       if (!this.el.hidden && !this.el.contains(e.target) && !(this.anchor && this.anchor.contains(e.target))) this.close();
@@ -42,8 +43,9 @@ export class SettingsPopover {
     this.el.hidden = true;
   }
 
-  update(view) {
+  update(view, you) {
     this.view = view;
+    this.you = you;
     this.sync();
   }
 
@@ -51,11 +53,8 @@ export class SettingsPopover {
     this.themes.sync();
     this.sound.checked = !this.deps.isMuted();
     const v = this.view;
-    if (!v) return;
-    this.finale.checked = Boolean(v.settings.finale);
-    const locked = v.finaleDrawn || v.phase === 'done';
-    this.finale.disabled = locked;
-    setText(this.finaleNote, locked ? 'already played' : 'for both of you · after Set III');
+    if (!v || this.you === null || this.you === undefined || !v.seats[this.you]) return;
+    this.colors.sync(v.seats[this.you].color, v.seats.filter((_, i) => i !== this.you).map((s) => s.color));
   }
 
   async copy() {

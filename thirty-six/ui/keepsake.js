@@ -3,16 +3,22 @@
 // size so the text stays sharp when zoomed and doesn't depend on window size.
 
 import { DECK } from '../deck.js';
-import { cardById, cardText } from '../rules.js';
+import { cardById, cardText, setCards } from '../rules.js';
 import { clear, h, icon, seeded, setText } from './dom.js';
 import { BOARD_H, BOARD_W, stickerPlacement } from './table.js';
 
-const CARD_W = 214;
-const CARD_H = 143;
-const CLUSTER_X = [330, 800, 1270];
-const CLUSTER_Y = 560;
-const FINALE_POS = { x: 1370, y: 150 }; // set aside, top right
-const LABEL_Y = 262;
+const CARD_W = 200;
+const CARD_H = 134;
+// Each set gets an equal 480-wide column, laid out as a loose 3-across grid
+// (12 cards = 4 rows) with a little jitter and tilt, so nothing bunches up.
+const CLUSTER_X = [280, 800, 1320]; // column centres
+const CLUSTER_W = 480;
+const COLS = 3;
+const COL_STEP = 140;
+const ROW_STEP = 150;
+const GRID_TOP = 240;
+const LABEL_Y = 200;
+const FINALE_POS = { x: 190, y: 118 }; // set aside, top left
 const ROMAN = ['I', 'II', 'III'];
 const EXPORT_SCALE = 1.5;
 
@@ -23,15 +29,22 @@ export function keepsakeLayout(view) {
     const r = seeded(`${view.code}:${p.cardId}:${view.startedAt || 0}`);
     let x;
     let y;
+    let rot;
     if (p.set === 'finale') {
       x = FINALE_POS.x - CARD_W / 2;
       y = FINALE_POS.y - CARD_H / 2;
+      rot = -(3 + r() * 4);
     } else {
-      x = CLUSTER_X[p.set] + (r() - 0.5) * 300 - CARD_W / 2;
-      y = CLUSTER_Y + (r() - 0.5) * 370 - CARD_H / 2;
+      // Slot by the card's place in its set, so skipped cards leave a gap.
+      const slot = Math.max(0, setCards(view, p.set).indexOf(p.cardId));
+      const col = slot % COLS;
+      const row = Math.floor(slot / COLS);
+      const stagger = row % 2 === 0 ? -14 : 14;
+      x = CLUSTER_X[p.set] - CLUSTER_W / 2 + col * COL_STEP + stagger + (r() - 0.5) * 28;
+      y = GRID_TOP + row * ROW_STEP + (r() - 0.5) * 26;
+      rot = (r() - 0.5) * 16;
     }
     const allPassed = Object.values(p.status).every((s) => s === 'passed');
-    const rot = p.set === 'finale' ? 5 + r() * 4 : (r() - 0.5) * 28;
     items.push({ p, card: cardById(p.cardId), x, y, rot, z: order, back: allPassed });
   });
   return items;

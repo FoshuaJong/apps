@@ -672,7 +672,7 @@ body[data-theme="stargazing"] .drawer { background: #1e1c4d; }
 .ks-label { position: absolute; transform: translateX(-50%); font-weight: 800; font-size: 16px; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
 .ks-cards { position: absolute; inset: 0; }
 .ks-card {
-  position: absolute; width: 214px; height: 143px; border-radius: 14px; background: var(--face); color: var(--face-ink);
+  position: absolute; width: 200px; height: 134px; border-radius: 14px; background: var(--face); color: var(--face-ink);
   box-shadow: var(--shadow-card); padding: 18px 14px 10px; transform: rotate(var(--rot)); cursor: zoom-in;
   transition: transform .28s var(--ease-out), box-shadow .28s ease; outline: none;
 }

@@ -10,8 +10,9 @@ export class HistoryDrawer {
   constructor() {
     this.list = h('div', { class: 'drawer-list' });
     this.closeBtn = h('button', { class: 'tool', attrs: { 'aria-label': 'Close history' }, on: { click: () => this.close() } }, icon('close'));
+    this.title = h('h2', { text: 'Cards so far' });
     this.el = h('aside', { class: 'drawer', hidden: true, attrs: { 'aria-label': 'Cards so far' } },
-      h('div', { class: 'drawer-head' }, h('h2', { text: 'Cards so far' }), this.closeBtn),
+      h('div', { class: 'drawer-head' }, this.title, this.closeBtn),
       this.list);
     this.big = h('div', { class: 'bigcard-backdrop', hidden: true, on: { click: () => { this.big.hidden = true; } } });
     this.key = '';
@@ -41,6 +42,12 @@ export class HistoryDrawer {
 
   update(view) {
     this.view = view;
+    // "So far" while playing; once the game is over it's the whole history.
+    const title = view.phase === 'done' ? 'Card history' : 'Cards so far';
+    if (this.title.textContent !== title) {
+      this.title.textContent = title;
+      this.el.setAttribute('aria-label', title);
+    }
     if (!this.el.hidden) this.render(false);
   }
 

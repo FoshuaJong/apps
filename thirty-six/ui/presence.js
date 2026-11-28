@@ -3,7 +3,7 @@
 // None of this is stored; the server just relays it.
 //
 // Cursor smoothness without extra messages: the sender samples the pointer
-// every animation frame but only sends ~15 batches a second, each carrying
+// every animation frame but only sends ~10 batches a second, each carrying
 // the frames since the last one. The receiver plays those points back on a
 // short fixed delay and interpolates between them, so the other cursor
 // follows the real path at full frame rate instead of hopping between
@@ -12,9 +12,11 @@
 import { colorHex } from './table.js';
 import { animate, h } from './dom.js';
 
-const SEND_EVERY_MS = 66; // ~15 messages a second while moving, none when still
-const MAX_SAMPLES = 6; // points per message (downsampled on high-refresh screens)
-const PLAYBACK_DELAY_MS = 90; // one send interval plus a little network jitter
+// Every incoming WebSocket message counts against the free plan's daily
+// Durable Object request quota, so cursors stay at ~10 messages a second.
+const SEND_EVERY_MS = 100; // ~10 messages a second while moving, none when still
+const MAX_SAMPLES = 8; // points per message (downsampled on high-refresh screens)
+const PLAYBACK_DELAY_MS = 125; // one send interval plus a little network jitter
 const MAX_BACKLOG_MS = 400; // fell behind (tab was hidden, network hiccup): skip ahead
 const IDLE_FADE_MS = 3000;
 

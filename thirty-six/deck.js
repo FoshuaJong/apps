@@ -23,8 +23,8 @@ export const FOUR_MINUTES = 4 * 60 * 1000;
 export const DECK = deepFreeze({
   id: 'aron-36',
   title: 'Thirty-Six',
-  intro: 'Thirty-six questions in three sets, each a little more personal than the last. Take turns drawing — you both answer every card.',
-  credit: 'Questions from Arthur Aron and colleagues, “The Experimental Generation of Interpersonal Closeness” (1997).',
+  intro: 'Thirty-six questions in three sets, each a little more personal than the last. Take turns drawing. You both answer every card.',
+  credit: 'Questions from Arthur Aron and colleagues, "The Experimental Generation of Interpersonal Closeness" (1997).',
   sets: [
     {
       id: 'I',

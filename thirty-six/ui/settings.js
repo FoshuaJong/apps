@@ -23,7 +23,7 @@ export class SettingsPopover {
     this.copyBtn = h('button', { class: 'btn quiet small', on: { click: () => this.copy() } }, icon('link', 14), h('span', { text: 'Copy room link' }));
     this.el = h('div', { class: 'popover settings', hidden: true, attrs: { role: 'dialog', 'aria-label': 'Settings' } },
       h('h2', { class: 'popover-title', text: 'Settings' }),
-      h('span', { class: 'form-label', text: 'Theme · only on your screen' }), this.themes.el,
+      h('span', { class: 'form-label', text: 'Theme (only on your screen)' }), this.themes.el,
       h('span', { class: 'form-label', text: 'Your colour' }), this.colors.el,
       h('label', { class: 'setting-row' }, h('span', { text: 'Sounds' }), this.sound),
       h('div', { class: 'setting-links' }, this.copyBtn, h('a', { class: 'link', href: '/thirty-six/', text: 'Leave room' })));

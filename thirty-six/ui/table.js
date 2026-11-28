@@ -238,7 +238,7 @@ export class Table {
       toggle(seatEl.root, 'mine', i === this.you);
       show(seatEl.youTag, i === this.you);
       if (!seat) {
-        setText(seatEl.name, 'Waiting…');
+        setText(seatEl.name, 'Waiting...');
         setText(seatEl.avatar.querySelector('.avatar-initial'), '?');
         seatEl.root.style.removeProperty('--pc');
         setText(seatEl.chip, 'share the link');
@@ -259,12 +259,12 @@ export class Table {
       let spot = false;
       let lit = false;
       if (!isOnline) {
-        chip = 'reconnecting…';
+        chip = 'reconnecting...';
         chipClass = 'offline';
       } else if (v.phase === 'lobby') {
         chip = 'here';
       } else if (v.phase === 'rps' || this.holding) {
-        chip = this.holding ? 'picked ✓' : v.rps.picks[i] ? 'picked ✓' : 'picking…';
+        chip = this.holding ? 'picked ✓' : v.rps.picks[i] ? 'picked ✓' : 'picking...';
       } else if (v.phase === 'play') {
         if (cur && cur.flipped && !cur.resolved) {
           const st = cur.status[i];
@@ -567,7 +567,7 @@ export class Table {
     let text = '';
     let who = null;
     if (v.phase === 'lobby') text = 'Waiting for someone to join';
-    else if (v.phase === 'rps' || this.holding) text = 'Rock, paper, scissors — the winner draws first';
+    else if (v.phase === 'rps' || this.holding) text = 'Rock, paper, scissors. Winner draws first';
     else if (v.phase === 'done') text = '';
     else if (v.proposal) {
       const target = moveOnLabel(v);
@@ -578,18 +578,19 @@ export class Table {
       else {
         const d = nextDrawer(v);
         who = d;
-        text = d === you ? 'Your turn to draw' : `${this.name(d)}’s turn to draw`;
+        text = d === you ? 'Your turn to draw' : `${this.name(d)}'s turn to draw`;
       }
     } else if (!cur.flipped) {
       who = cur.drawer;
-      text = cur.drawer === you ? 'Flip it over when you’re ready' : `${this.name(cur.drawer)} drew a card`;
+      text = cur.drawer === you ? "Flip it over when you're ready" : `${this.name(cur.drawer)} drew a card`;
     } else if (cur.mode === 'together') {
       who = cur.drawer;
-      text = cur.set === 'finale' ? 'Together' : `Together · take turns, ${cur.drawer === you ? 'you start' : `${this.name(cur.drawer)} starts`}`;
+      text = cur.set === 'finale' ? 'Together' : `Answer together, taking turns. ${cur.drawer === you ? 'You start' : `${this.name(cur.drawer)} starts`}.`;
     } else {
       who = cur.active;
-      const reader = cur.active === cur.drawer ? ' · read it out' : '';
-      text = cur.active === you ? `You’re answering${reader}` : `${this.name(cur.active)} is answering${reader ? ' · reading it out' : ''}`;
+      const first = cur.active === cur.drawer; // the drawer reads the card out, then answers
+      if (cur.active === you) text = first ? 'Read it out, then answer' : 'Your turn to answer';
+      else text = first ? `${this.name(cur.active)} is reading it out and answering` : `${this.name(cur.active)} is answering`;
     }
     setText(this.bannerText, text);
     show(this.banner, Boolean(text));
@@ -617,14 +618,14 @@ export class Table {
         const other = this.other();
         const otherName = this.name(other);
         if (cur.mode === 'together') {
-          const label = mine === 'answering' ? 'We’re done' : `${otherName}’s done`;
+          const label = mine === 'answering' ? "We're done" : `${otherName}'s done`;
           list.push({ key: 'done-together', label, kind: 'primary', run: act({ type: 'done', target: 'together' }) });
           if (mine === 'answering') list.push({ key: 'pass-self', label: 'Sit this one out', kind: 'quiet', run: act({ type: 'pass', target: you }) });
         } else if (cur.active === you) {
-          list.push({ key: `done-${you}`, label: 'I’m done', kind: 'primary', run: act({ type: 'done', target: you }) });
+          list.push({ key: `done-${you}`, label: "I'm done", kind: 'primary', run: act({ type: 'done', target: you }) });
           list.push({ key: 'pass-self', label: 'Pass', kind: 'secondary', run: act({ type: 'pass', target: you }) });
         } else if (cur.active !== null) {
-          list.push({ key: `done-${cur.active}`, label: `${otherName}’s done`, kind: 'secondary', run: act({ type: 'done', target: cur.active }) });
+          list.push({ key: `done-${cur.active}`, label: `${otherName}'s done`, kind: 'secondary', run: act({ type: 'done', target: cur.active }) });
           list.push({ key: 'letoff', label: `Let ${otherName} skip`, kind: 'quiet', run: act({ type: 'pass', target: cur.active }) });
           if (mine === 'waiting') list.push({ key: 'pass-waiting', label: 'Pass on mine', kind: 'quiet', run: act({ type: 'pass', target: you }) });
         }
@@ -638,7 +639,7 @@ export class Table {
 
     const undoCount = v.phase === 'play' && cur ? cur.undoCount : 0;
     show(this.undoBtn, undoCount > 0);
-    if (undoCount > 0) setText(this.undoBtn.querySelector('.undo-label'), `undo · ${this.undoText(cur.undoLabel)}`);
+    if (undoCount > 0) setText(this.undoBtn.querySelector('.undo-label'), `Undo: ${this.undoText(cur.undoLabel)}`);
 
     const shared = v.phase === 'play' && cur && cur.flipped && cur.timers && cur.timers.shared;
     show(this.sharedTimer.root, Boolean(shared));
@@ -695,7 +696,7 @@ export class Table {
     const target = moveOnLabel(v);
     if (v.proposal && v.proposal.kind === 'moveOn') {
       if (v.proposal.by === you) {
-        this.footnote.append(h('span', { class: 'foot-text', text: `Waiting for ${this.name(this.other())} to agree…` }),
+        this.footnote.append(h('span', { class: 'foot-text', text: `Waiting for ${this.name(this.other())} to agree...` }),
           h('button', { class: 'link', text: 'Cancel', on: { click: () => this.deps.act({ type: 'cancel' }) } }));
       } else {
         this.footnote.append(h('div', { class: 'prompt' },

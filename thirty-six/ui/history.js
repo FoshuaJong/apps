@@ -55,7 +55,7 @@ export class HistoryDrawer {
     const entries = v.played.map((p) => ({ ...p, live: false }));
     if (v.current && v.current.flipped) entries.push({ ...v.current, live: true });
     if (!entries.length) {
-      this.list.append(h('p', { class: 'drawer-empty', text: 'Nothing yet — the first card will show up here.' }));
+      this.list.append(h('p', { class: 'drawer-empty', text: 'Nothing yet. The first card will show up here.' }));
       return;
     }
 
@@ -77,7 +77,7 @@ export class HistoryDrawer {
     const outcomes = v.seats.map((s, i) => {
       const st = e.status[i];
       const label = st === 'answered' ? 'answered' : st === 'passed' ? 'passed' : st === 'answering' ? 'answering' : 'waiting';
-      return h('span', { class: `outcome ${st || ''}`, style: { '--pc': colorHex(s.color) } }, `${s.name} · ${label}`);
+      return h('span', { class: `outcome ${st || ''}`, style: { '--pc': colorHex(s.color) } }, `${s.name}: ${label}`);
     });
     const stickers = Object.entries(e.stickers || {}).map(([seat, emoji]) => h('span', {
       class: 'emoji drawer-sticker', text: emoji, attrs: { title: v.seats[seat] ? v.seats[seat].name : '' },
@@ -86,7 +86,7 @@ export class HistoryDrawer {
     return h('button', { class: `drawer-entry${e.live ? ' live' : ''}`, on: { click: () => this.showBig(card, e) } },
       h('div', { class: 'entry-top' },
         h('span', { class: 'entry-num', text: card.n ? `#${card.n}` : '☾' }),
-        h('span', { class: 'entry-meta', text: e.live ? 'on the table' : `drawn by ${drawer ? drawer.name : '—'}` }),
+        h('span', { class: 'entry-meta', text: e.live ? 'on the table' : `drawn by ${drawer ? drawer.name : 'someone'}` }),
         h('span', { class: 'entry-stickers' }, stickers)),
       h('p', { class: 'entry-text', text: cardText(card) }),
       h('div', { class: 'entry-outcomes' }, outcomes));
@@ -111,7 +111,7 @@ function skippedText(ids) {
   const first = nums[0];
   const last = nums[nums.length - 1];
   const contiguous = last - first + 1 === nums.length;
-  const range = nums.length === 1 ? `Card ${first}` : contiguous ? `Cards ${first}–${last}` : `Cards ${nums.join(', ')}`;
-  return `${range} ${nums.length === 1 ? 'wasn’t' : 'weren’t'} drawn — you moved on.`;
+  const range = nums.length === 1 ? `Card ${first}` : contiguous ? `Cards ${first} to ${last}` : `Cards ${nums.join(', ')}`;
+  return `${range} ${nums.length === 1 ? "wasn't" : "weren't"} drawn. You moved on.`;
 }
 

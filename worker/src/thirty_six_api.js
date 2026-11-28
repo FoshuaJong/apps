@@ -23,6 +23,8 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const ANCHOR_RE = /^[a-z0-9-]{1,32}$/;
 const ROOM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_MESSAGE_BYTES = 4096;
+const MAX_CURSOR_POINTS = 8;
+const ALARM_REFRESH_MS = 60 * 60 * 1000; // push the expiry back at most once an hour
 const CREATE_ATTEMPTS = 5;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
@@ -138,7 +140,7 @@ export class ThirtySixRoom extends DurableObject {
       const { code, finale } = await request.json();
       this.room = createRoom({ code, now: Date.now(), finale });
       this.auth = { tokens: [] };
-      await this.save();
+      await this.save({ auth: true });
       return new Response('created', { status: 201 });
     }
 
@@ -247,7 +249,7 @@ export class ThirtySixRoom extends DurableObject {
     this.room = state;
     this.auth.tokens[seat] = token;
     ws.serializeAttachment({ seat });
-    await this.save();
+    await this.save({ auth: true });
     this.broadcast();
   }
 
@@ -261,7 +263,7 @@ export class ThirtySixRoom extends DurableObject {
     if (this.onlineSeats()[seat]) return this.send(ws, { t: 'err', code: 'SEAT_ONLINE' });
     this.auth.tokens[seat] = token;
     ws.serializeAttachment({ seat });
-    await this.save();
+    await this.save({ auth: true });
     this.broadcast();
   }
 
@@ -272,11 +274,20 @@ export class ThirtySixRoom extends DurableObject {
     this.broadcast();
   }
 
-  relayCursor(ws, att, { x, y, off }) {
+  /**
+   * Cursor paths arrive as { p: [[x, y, ms], …] }: a few points sampled since
+   * the last message (x, y as 0–1 fractions of the board, ms from the first).
+   * Older clients send a single { x, y }.
+   */
+  relayCursor(ws, att, { x, y, p, off }) {
     if (off === true) return this.relay(ws, att, { t: 'cur', off: true });
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    const clamp = (v) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
-    this.relay(ws, att, { t: 'cur', x: clamp(x), y: clamp(y) });
+    const pos = (v) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
+    let points = Array.isArray(p) ? p : [[x, y, 0]];
+    points = points.slice(0, MAX_CURSOR_POINTS).filter((pt) => Array.isArray(pt)
+      && Number.isFinite(pt[0]) && Number.isFinite(pt[1]) && Number.isFinite(pt[2] ?? 0));
+    if (!points.length) return;
+    const clean = points.map(([px, py, ms = 0]) => [pos(px), pos(py), Math.round(Math.min(1000, Math.max(0, ms)))]);
+    this.relay(ws, att, { t: 'cur', p: clean });
   }
 
   /** Send a presence-only message to everyone except the sender's seat. */
@@ -300,9 +311,18 @@ export class ThirtySixRoom extends DurableObject {
     this.auth = stored.get('auth') || { tokens: [] };
   }
 
-  async save() {
-    await this.ctx.storage.put({ room: this.room, auth: this.auth });
-    await this.ctx.storage.setAlarm(Date.now() + ROOM_TTL_MS);
+  /**
+   * Persist the room. Every action writes one row (the room). The tokens only
+   * change on join/claim, and the expiry alarm only needs pushing back now and
+   * then (alarm() re-checks updatedAt), which keeps storage writes per game low.
+   */
+  async save({ auth = false } = {}) {
+    await this.ctx.storage.put(auth ? { room: this.room, auth: this.auth } : { room: this.room });
+    const now = Date.now();
+    if (!this.alarmPushedAt || now - this.alarmPushedAt > ALARM_REFRESH_MS) {
+      await this.ctx.storage.setAlarm(now + ROOM_TTL_MS);
+      this.alarmPushedAt = now;
+    }
   }
 
   onlineSeats(exclude = null) {

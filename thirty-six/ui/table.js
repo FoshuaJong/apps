@@ -12,6 +12,10 @@ import { CardText } from './cardface.js';
 import { animate, clear, h, icon, seeded, setText, show, toggle, wait } from './dom.js';
 import { sfx } from './sound.js';
 
+const STICKER_BUTTON_FACE = '✨';
+const NUDGE_DELAY_MS = 1500; // let the flip and the name animation land first
+const NUDGE_SHOW_MS = 9000;
+
 export const BOARD_W = 1600;
 export const BOARD_H = 1000;
 const ROMAN = ['I', 'II', 'III'];
@@ -107,11 +111,23 @@ export class Table {
     this.panel = h('div', { class: 'slot-panel' });
     this.slot.append(this.panel);
 
-    this.stickerBtn = h('button', { class: 'btn quiet sticker-btn', dataset: { anchor: 'sticker' }, attrs: { 'aria-label': 'Add a sticker' }, on: { click: (e) => { e.stopPropagation(); this.toggleStickerPicker(); } } }, icon('smile', 22));
+    const openPicker = (e) => { e.stopPropagation(); this.hideNudge(); this.toggleStickerPicker(); };
+    // Shows your sticker on this card once you've picked one.
+    this.stickerFace = h('span', { class: 'emoji sticker-btn-face', attrs: { 'aria-hidden': 'true' }, text: STICKER_BUTTON_FACE });
+    this.stickerBtn = h('button', { class: 'btn secondary sticker-btn', dataset: { anchor: 'sticker' }, attrs: { 'aria-haspopup': 'dialog' }, on: { click: openPicker } },
+      this.stickerFace, h('span', { text: 'Sticker' }));
+    // A one-off hint the first time a card is flipped (see maybeNudge).
+    this.nudge = h('div', { class: 'sticker-nudge', hidden: true, attrs: { role: 'status' }, on: { click: openPicker } },
+      h('strong', { text: 'Stick an emoji on cards worth remembering' }),
+      h('span', { text: "You'll see them on the table at the end." }));
+    this.stickerWrap = h('span', { class: 'sticker-wrap' }, this.stickerBtn, this.nudge);
+    this.nudgeTimer = null;
+    this.nudgePending = false;
+    this.nudgeDone = false;
     this.sharedTimer = this.buildTimer('shared');
     this.actionButtons = h('div', { class: 'action-buttons' });
     this.undoBtn = h('button', { class: 'undo', dataset: { anchor: 'undo' }, on: { click: () => this.deps.act({ type: 'undo' }) } }, icon('undo', 16), h('span', { class: 'undo-label' }));
-    this.actions = h('div', { class: 'actions' }, this.stickerBtn, this.sharedTimer.root, this.actionButtons, this.undoBtn);
+    this.actions = h('div', { class: 'actions' }, this.stickerWrap, this.sharedTimer.root, this.actionButtons, this.undoBtn);
 
     this.picker = this.buildStickerPicker();
 
@@ -125,6 +141,7 @@ export class Table {
 
     document.addEventListener('click', (e) => {
       if (!this.picker.hidden && !this.picker.contains(e.target)) this.closeStickerPicker();
+      if (!this.nudge.hidden && !this.stickerWrap.contains(e.target)) this.hideNudge(); // a tap anywhere else dismisses it
     });
     this.renderMute();
   }
@@ -185,7 +202,7 @@ export class Table {
       class: 'picker-item emoji',
       text: emoji,
       attrs: { 'aria-label': `Sticker ${emoji}` },
-      on: { click: () => { this.deps.act({ type: 'sticker', emoji }); this.closeStickerPicker(); } },
+      on: { click: () => { this.deps.act({ type: 'sticker', emoji }); this.closeStickerPicker(); this.hideNudge(); } },
     })));
     this.pickerRemove = h('button', { class: 'btn quiet picker-remove', text: 'Remove mine', on: { click: () => { this.deps.act({ type: 'sticker', emoji: null }); this.closeStickerPicker(); } } });
     return h('div', { class: 'picker', hidden: true, attrs: { role: 'dialog', 'aria-label': 'Stickers' } },
@@ -209,6 +226,7 @@ export class Table {
     this.renderBanner();
     this.renderActions();
     this.renderFootnote();
+    this.maybeNudge();
     this.tick();
     if (this.picker && !this.picker.hidden && !(view.current && view.current.flipped)) this.closeStickerPicker();
   }
@@ -646,7 +664,10 @@ export class Table {
     this.setActions(list);
 
     const canSticker = v.phase === 'play' && cur && cur.flipped && you !== null;
-    show(this.stickerBtn, Boolean(canSticker));
+    show(this.stickerWrap, Boolean(canSticker));
+    const mine = canSticker && cur.stickers ? cur.stickers[you] : null;
+    setText(this.stickerFace, mine || STICKER_BUTTON_FACE);
+    this.stickerBtn.setAttribute('aria-label', mine ? `Your sticker: ${mine}. Change it` : 'Add a sticker');
     this.pickerRemove.hidden = !(cur && cur.stickers && cur.stickers[you]);
 
     const undoCount = v.phase === 'play' && cur ? cur.undoCount : 0;
@@ -785,6 +806,66 @@ export class Table {
 
   closeStickerPicker() {
     this.picker.hidden = true;
+  }
+
+  /**
+   * Point out the sticker button once: on the first card flipped in a room,
+   * for anyone who has never stuck one on. It waits a moment so the flip
+   * lands first, then fades after a few seconds or as soon as it's used.
+   */
+  maybeNudge() {
+    const v = this.view;
+    const cur = v.current;
+    const live = v.phase === 'play' && cur && cur.flipped && !cur.resolved && this.you !== null && !this.holding;
+    if (!live || (cur.stickers && cur.stickers[this.you])) {
+      this.hideNudge();
+      return;
+    }
+    const nudge = this.deps.stickerNudge;
+    if (this.nudgeDone || this.nudgePending || !nudge || !nudge.due(v.code)) return;
+    this.nudgePending = true;
+    this.nudgeTimer = setTimeout(() => this.showNudge(), NUDGE_DELAY_MS);
+  }
+
+  showNudge() {
+    this.nudgePending = false;
+    if (this.stickerWrap.hidden || !this.picker.hidden) return;
+    this.nudgeDone = true;
+    this.deps.stickerNudge.shown(this.view.code);
+    this.nudge.hidden = false;
+    this.placeNudge();
+    animate(this.nudge, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+    animate(this.stickerBtn, [
+      { transform: 'none' },
+      { transform: 'rotate(-7deg) scale(1.08)', offset: 0.2 },
+      { transform: 'rotate(6deg) scale(1.08)', offset: 0.45 },
+      { transform: 'rotate(-3deg) scale(1.04)', offset: 0.7 },
+      { transform: 'none' },
+    ], { duration: 800, delay: 200, easing: 'ease-in-out' });
+    this.nudgeTimer = setTimeout(() => this.hideNudge(), NUDGE_SHOW_MS);
+  }
+
+  /** On phones the hint sits above the button: keep it on screen, arrow still on the button. */
+  placeNudge() {
+    const n = this.nudge;
+    n.style.removeProperty('--nudge-shift');
+    n.style.removeProperty('--arrow-x');
+    if (!this.board.closest('.stage.compact')) return;
+    const vw = document.documentElement.clientWidth;
+    const r = n.getBoundingClientRect();
+    const b = this.stickerBtn.getBoundingClientRect();
+    let shift = 0;
+    if (r.right > vw - 12) shift = vw - 12 - r.right;
+    if (r.left + shift < 12) shift = 12 - r.left;
+    n.style.setProperty('--nudge-shift', `${Math.round(shift)}px`);
+    n.style.setProperty('--arrow-x', `${Math.round(b.left + b.width / 2 - (r.left + shift))}px`);
+  }
+
+  hideNudge() {
+    clearTimeout(this.nudgeTimer);
+    this.nudgePending = false;
+    if (this.nudge.hidden) return;
+    animate(this.nudge, [{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in' }).then(() => { this.nudge.hidden = true; });
   }
 
   renderMute() {

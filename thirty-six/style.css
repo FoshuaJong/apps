@@ -535,7 +535,22 @@ body[data-theme="tabletop"] .pcard.has-ac .face.front { box-shadow: inset 0 0 0 
 }
 .action-buttons { display: flex; gap: 12px; align-items: center; }
 .actions .btn { font-size: 20px; }
-.sticker-btn { width: 56px; height: 56px; padding: 0; border-radius: 50%; border: 2px solid var(--btn-border); background: var(--btn-bg); color: var(--ink); }
+/* Sticker button: a real colour emoji and a label, so it reads as something to press. */
+.sticker-wrap { position: relative; display: inline-flex; }
+.actions .sticker-btn { padding: .5em 1.1em .5em .8em; gap: .45em; }
+.sticker-btn-face { font-size: 1.35em; }
+/* The one-off hint, to the left of the button (above it on phones). */
+.sticker-nudge {
+  position: absolute; right: calc(100% + 18px); top: 50%; translate: 0 -50%; width: max-content; max-width: 400px; z-index: 6;
+  padding: 12px 18px; border-radius: 16px; background: var(--panel-bg); border: 2px solid var(--panel-border);
+  box-shadow: var(--shadow-soft); font-size: 17px; line-height: 1.3; text-align: left; cursor: pointer;
+}
+.sticker-nudge::after {
+  content: ''; position: absolute; right: -9px; top: 50%; width: 14px; height: 14px; margin-top: -7px;
+  background: inherit; border: 2px solid var(--panel-border); border-left: 0; border-bottom: 0; rotate: 45deg;
+}
+.sticker-nudge strong { display: block; font-weight: 800; color: var(--ink); }
+.sticker-nudge span { display: block; margin-top: 2px; font-weight: 700; color: var(--muted); }
 .undo {
   display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; cursor: pointer; color: var(--muted);
   font-size: 15px; font-weight: 700; opacity: .55; transition: opacity .2s ease; padding: 6px 8px;
@@ -712,7 +727,7 @@ body[data-theme="stargazing"] .drawer { background: #1e1c4d; }
   padding: 22px 24px; box-shadow: var(--shadow-soft); display: flex; flex-direction: column; gap: 10px;
 }
 .settings { top: 96px; right: 40px; width: 440px; font-size: 18px; }
-body[data-theme="stationery"] .popover, body[data-theme="stationery"] .picker { background: #fffaf2; }
+body[data-theme="stationery"] .popover, body[data-theme="stationery"] .picker, body[data-theme="stationery"] .sticker-nudge { background: #fffaf2; }
 .popover-title { font-family: var(--font-card); font-weight: 600; font-size: 28px; margin: 0; }
 .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 2px solid var(--panel-border); font-weight: 800; cursor: pointer; }
 .setting-note { display: block; font-weight: 700; font-size: 14px; color: var(--muted); }
@@ -809,6 +824,15 @@ body:has(.stage.compact) #decor .moon { display: none; }
 .stage.compact .footnote { position: static; grid-area: foot; flex-wrap: wrap; font-size: 15px; }
 .stage.compact .prompt { flex-wrap: wrap; border-radius: 20px; justify-content: center; }
 .stage.compact .picker { position: fixed; top: auto; bottom: 12px; width: calc(100vw - 24px); }
+/* Phones: the button is just the emoji; the hint sits above it, nudged on screen by placeNudge(). */
+.stage.compact .sticker-btn { width: 50px; height: 50px; padding: 0; }
+.stage.compact .sticker-btn > span:last-child { display: none; }
+.stage.compact .sticker-btn-face { font-size: 26px; }
+.stage.compact .sticker-nudge {
+  right: auto; left: 0; top: auto; bottom: calc(100% + 14px); translate: var(--nudge-shift, 0px) 0;
+  max-width: min(300px, calc(100vw - 24px)); font-size: 14px;
+}
+.stage.compact .sticker-nudge::after { right: auto; left: calc(var(--arrow-x, 25px) - 7px); top: auto; bottom: -9px; margin-top: 0; rotate: 135deg; }
 .stage.compact .picker-grid { grid-template-columns: repeat(6, 1fr); }
 .stage.compact .picker-item { height: 40px; font-size: 24px; }
 .stage.compact .settings { position: fixed; top: 64px; right: 12px; left: 12px; width: auto; }

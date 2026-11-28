@@ -20,7 +20,7 @@ const CODE_RE = /^[23456789ABCDEFGHJKLMNPQRSTUVWX]{6}$/;
 // state update already shows the right thing.
 const LOUD_ERRORS = {
   INTERNAL: 'Something went wrong on the server. Try that again.',
-  NOT_SEATED: 'You’re not seated in this room any more — reload to rejoin.',
+  NOT_SEATED: "You're not seated in this room any more. Reload to rejoin.",
   BAD_TOKEN: 'Your browser storage looks broken. Try reloading.',
 };
 
@@ -90,18 +90,18 @@ function showHome() {
 
 function enterRoom(code, joinProfile = null) {
   if (!CODE_RE.test(code)) {
-    showMessage('That link doesn’t look right', 'Room links look like apps.fong.nz/thirty-six/r/K7QX7Z. Check the link, or start a new room.');
+    showMessage("That link doesn't look right", 'Room links look like apps.fong.nz/thirty-six/r/K7QX7Z. Check the link, or start a new room.');
     return;
   }
   autoJoin = joinProfile;
-  mount({ kind: 'loading', el: h('main', { class: 'lobby loading' }, h('p', { class: 'lobby-intro', text: 'Finding the room…' })) });
+  mount({ kind: 'loading', el: h('main', { class: 'lobby loading' }, h('p', { class: 'lobby-intro', text: 'Finding the room...' })) });
   conn = new Connection(code, {
     onState,
     onError,
     onPresence: (msg) => room && room.presence.onMessage(msg, latest && latest.view),
     onStatus: (status) => document.body.classList.toggle('reconnecting', status === 'reconnecting'),
     onGone: (reason) => showMessage(
-      reason === 'EXPIRED' ? 'This room has expired' : 'Couldn’t find that room',
+      reason === 'EXPIRED' ? 'This room has expired' : "Couldn't find that room",
       reason === 'EXPIRED' ? 'Rooms clear themselves after 30 days without anyone playing.' : 'It may have expired, or the link is missing a character.',
     ),
   }, () => prefs.token);
@@ -197,7 +197,7 @@ function showRoom(msg) {
 function buildRoom() {
   const act = (action) => {
     unlockAudio();
-    if (!conn.act(action)) toast('Reconnecting — try again in a moment.');
+    if (!conn.act(action)) toast('Reconnecting. Try again in a moment.');
   };
   const drawer = new HistoryDrawer();
   const settings = new SettingsPopover({
@@ -241,7 +241,7 @@ function buildRoom() {
   r.presence = new Presence({ table, send: (p) => conn.sendRaw(p), isCompact: () => room && room.stage.classList.contains('compact') });
   table.board.append(r.keepsake.el, settings.el);
   r.toast = h('div', { class: 'toast', attrs: { role: 'status', 'aria-live': 'polite' } });
-  r.offline = h('div', { class: 'offline-bar', text: 'Reconnecting…' });
+  r.offline = h('div', { class: 'offline-bar', text: 'Reconnecting...' });
   r.stage = h('div', { class: 'stage' }, table.board, drawer.el, drawer.big, r.toast, r.offline);
   return r;
 }

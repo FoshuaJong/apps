@@ -46,7 +46,7 @@ export function keepsakeSummary(view) {
   const date = new Date(view.finishedAt || Date.now()).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   const minutes = view.startedAt && view.finishedAt ? Math.max(1, Math.round((view.finishedAt - view.startedAt) / 60000)) : null;
   const duration = minutes === null ? null : minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min together` : `${minutes} min together`;
-  const tally = `${counts.answered} answers${counts.passed ? ` · ${counts.passed} passed` : ''}`;
+  const tally = `${counts.answered} answers${counts.passed ? `, ${counts.passed} passed` : ''}`;
   return { names, date, duration, tally };
 }
 
@@ -128,7 +128,7 @@ export class Keepsake {
     const p = view.proposal;
     if (p && p.kind === 'restart') {
       if (p.by === you) {
-        this.restartArea.append(h('span', { class: 'foot-text', text: 'Waiting for them to agree…' }),
+        this.restartArea.append(h('span', { class: 'foot-text', text: 'Waiting for them to agree...' }),
           h('button', { class: 'link', text: 'Cancel', on: { click: () => this.deps.act({ type: 'cancel' }) } }));
       } else {
         const who = view.seats[p.by] ? view.seats[p.by].name : 'They';
@@ -143,7 +143,7 @@ export class Keepsake {
 
   async save() {
     const label = this.saveBtn.querySelector('span:last-child');
-    label.textContent = 'Saving…';
+    label.textContent = 'Saving...';
     try {
       const blob = await renderKeepsakeImage(this.view);
       const url = URL.createObjectURL(blob);
@@ -155,7 +155,7 @@ export class Keepsake {
       label.textContent = 'Saved';
     } catch (err) {
       console.error(err);
-      label.textContent = 'Couldn’t save';
+      label.textContent = "Couldn't save";
     }
     setTimeout(() => { label.textContent = 'Save image'; }, 2000);
   }

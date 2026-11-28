@@ -83,9 +83,9 @@ export class RpsPanel {
       btn.disabled = iPicked;
     });
     let status;
-    if (!iPicked) status = v.rps.round > 1 ? 'Tie — pick again.' : 'Pick one.';
-    else if (other && v.rps.picks[otherSeat]) status = 'Both picked…';
-    else status = `Waiting for ${other ? other.name : 'them'} to pick…`;
+    if (!iPicked) status = v.rps.round > 1 ? 'Tie! Pick again.' : 'Pick one.';
+    else if (other && v.rps.picks[otherSeat]) status = 'Both picked...';
+    else status = `Waiting for ${other ? other.name : 'them'} to pick...`;
     setText(this.status, status);
     setText(this.result, '');
   }

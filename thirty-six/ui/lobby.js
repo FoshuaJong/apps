@@ -14,15 +14,15 @@ export const THEME_INFO = {
 };
 
 const ERROR_TEXT = {
-  NAME_REQUIRED: 'Add a name so the other person knows it’s you.',
+  NAME_REQUIRED: "Add a name so the other person knows it's you.",
   NAME_TAKEN: 'Someone in this room already has that name. Try another.',
   COLOR_TAKEN: 'That colour was just taken. Pick another.',
   BAD_COLOR: 'Pick a colour.',
   ROOM_FULL: 'This room just filled up.',
   GAME_STARTED: 'This room has already started.',
   RATE_LIMITED: 'Too many new rooms from here just now. Try again in a few minutes.',
-  CREATE_FAILED: 'Couldn’t create a room. Try again.',
-  OFFLINE: 'Couldn’t reach the server. Check your connection and try again.',
+  CREATE_FAILED: "Couldn't create a room. Try again.",
+  OFFLINE: "Couldn't reach the server. Check your connection and try again.",
 };
 
 export function errorText(code) {
@@ -124,9 +124,9 @@ function profileForm({ submitLabel, taken = [], takenNames = [], withFinale = fa
   },
   h('label', { class: 'form-label', text: 'Your name' }), name,
   h('span', { class: 'form-label', text: 'Your colour' }), colors.el,
-  h('span', { class: 'form-label', text: 'Theme · just for your screen, change it any time' }), themes.el,
+  h('span', { class: 'form-label', text: 'Theme (just for your screen, change it any time)' }), themes.el,
   finale ? h('label', { class: 'finale-option', attrs: { for: 'finale-check' } }, finale,
-    h('span', {}, h('span', { class: 'finale-main', text: 'You’ll be able to see each other (in person or on camera)' }),
+    h('span', {}, h('span', { class: 'finale-main', text: "You'll be able to see each other (in person or on camera)" }),
       h('span', { class: 'finale-note', text: 'Ends with a quiet four-minute eye-contact moment.' }))) : null,
   error, submit);
 
@@ -160,7 +160,7 @@ const credit = () => h('p', { class: 'credit', text: DECK.credit });
 export function homeScreen({ onCreate, onTheme }) {
   const form = profileForm({ submitLabel: 'Start a room', withFinale: true, onTheme, onSubmit: onCreate });
   const el = shell(...heading(DECK.intro), form.el,
-    h('p', { class: 'lobby-hint', text: 'You’ll get a link to send the other person.' }), credit());
+    h('p', { class: 'lobby-hint', text: "You'll get a link to send the other person." }), credit());
   return { el, form };
 }
 
@@ -190,7 +190,7 @@ export function fullScreen(view, online, { onClaim }) {
       on: { click: () => onClaim(i) },
     }, h('span', { class: 'rejoin-avatar', text: initial(s.name) }), `Rejoin as ${s.name}`))));
   } else {
-    children.push(h('p', { class: 'lobby-intro', text: 'This room is full — both seats are taken and both people are here.' }));
+    children.push(h('p', { class: 'lobby-intro', text: 'This room is full. Both seats are taken and both people are here.' }));
   }
   children.push(h('a', { class: 'btn quiet', href: '/thirty-six/', text: 'Start your own room' }));
   return { el: shell(...children) };

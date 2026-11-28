@@ -197,6 +197,7 @@ function showRoom(msg) {
 function buildRoom() {
   const act = (action) => {
     unlockAudio();
+    if (action.type === 'sticker' && action.emoji && !prefs.stickerUsed) prefs.set({ stickerUsed: true });
     if (!conn.act(action)) toast('Reconnecting. Try again in a moment.');
   };
   const drawer = new HistoryDrawer();
@@ -220,6 +221,10 @@ function buildRoom() {
     isMuted: () => prefs.muted,
     sendHover: (on) => conn.sendRaw({ t: 'hover', on }),
     copyLink,
+    stickerNudge: {
+      due: (code) => !prefs.stickerUsed && prefs.nudgedRoom !== code,
+      shown: (code) => prefs.set({ nudgedRoom: code }),
+    },
   });
   const r = {
     table,

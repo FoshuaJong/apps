@@ -20,6 +20,9 @@ function load() {
     color: typeof stored.color === 'string' ? stored.color : '',
     theme: THEMES.includes(stored.theme) ? stored.theme : 'stationery',
     muted: stored.muted === true,
+    // Sticker hint: never again once you've used a sticker; otherwise once per room.
+    stickerUsed: stored.stickerUsed === true,
+    nudgedRoom: typeof stored.nudgedRoom === 'string' ? stored.nudgedRoom : '',
   };
 }
 
@@ -42,6 +45,8 @@ export const prefs = {
   get color() { return memory.color; },
   get theme() { return memory.theme; },
   get muted() { return memory.muted; },
+  get stickerUsed() { return memory.stickerUsed; },
+  get nudgedRoom() { return memory.nudgedRoom; },
   set(values) {
     Object.assign(memory, values);
     persist();

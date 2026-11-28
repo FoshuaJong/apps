@@ -1,11 +1,21 @@
 // Live presence between the two screens: cursors (desktop), tap ripples
 // (from phones), and the deck lift when the other person is about to draw.
 // None of this is stored; the server just relays it.
+//
+// Cursor smoothness without extra messages: the sender samples the pointer
+// every animation frame but only sends ~15 batches a second, each carrying
+// the frames since the last one. The receiver plays those points back on a
+// short fixed delay and interpolates between them, so the other cursor
+// follows the real path at full frame rate instead of hopping between
+// updates or easing behind them.
 
 import { colorHex } from './table.js';
 import { animate, h } from './dom.js';
 
-const SEND_EVERY_MS = 66; // ~15 updates a second
+const SEND_EVERY_MS = 66; // ~15 messages a second while moving, none when still
+const MAX_SAMPLES = 6; // points per message (downsampled on high-refresh screens)
+const PLAYBACK_DELAY_MS = 90; // one send interval plus a little network jitter
+const MAX_BACKLOG_MS = 400; // fell behind (tab was hidden, network hiccup): skip ahead
 const IDLE_FADE_MS = 3000;
 
 const ARROW = 'M3 2.5 L3 21 L8.2 16.2 L11.6 23.6 L15 22 L11.7 14.8 L18.8 14.8 Z';
@@ -16,17 +26,19 @@ export class Presence {
    * @param {import('./table.js').Table} deps.table
    * @param {(payload: object) => void} deps.send
    * @param {() => boolean} deps.isCompact
+   * @param {() => boolean} deps.isOtherOnline  nobody to show it to = don't send
    */
   constructor(deps) {
     this.deps = deps;
     this.private = false; // true while rock-paper-scissors picks are open
     this.board = deps.table.board;
     this.layer = deps.table.cursorLayer;
-    this.remote = new Map(); // seat -> { el, x, y, tx, ty, seenAt }
+    this.remote = new Map(); // seat -> { el, label, queue, from, x, y, seenAt, visible }
+    this.pointer = null; // latest local pointer position (0..1 of the board)
+    this.pointerMoved = false;
+    this.outbox = []; // samples waiting to be sent
     this.lastSent = 0;
-    this.lastX = -1;
-    this.lastY = -1;
-    this.pendingMove = null;
+    this.sharing = false; // whether the other side currently shows our cursor
     this.bind();
     this.frame = requestAnimationFrame(() => this.loop());
   }
@@ -35,45 +47,48 @@ export class Presence {
     this.board.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse' || this.deps.isCompact() || this.private) return;
       const r = this.board.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width;
-      const y = (e.clientY - r.top) / r.height;
-      this.queueMove(x, y);
+      this.pointer = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+      this.pointerMoved = true;
     });
     this.board.addEventListener('pointerleave', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      this.pendingMove = null;
-      this.deps.send({ t: 'cur', off: true });
+      if (e.pointerType === 'mouse') this.stopSharing();
     });
-    window.addEventListener('blur', () => this.deps.send({ t: 'cur', off: true }));
+    window.addEventListener('blur', () => this.stopSharing());
     // Phones and tablets: share taps as a ripple on whatever was tapped.
     this.board.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' || this.private) return;
+      if (e.pointerType === 'mouse' || this.private || !this.deps.isOtherOnline()) return;
       const target = e.target.closest('[data-anchor]');
       if (target && this.board.contains(target)) this.deps.send({ t: 'tap', anchor: target.dataset.anchor });
     });
   }
 
-  queueMove(x, y) {
-    if (Math.abs(x - this.lastX) < 0.001 && Math.abs(y - this.lastY) < 0.001) return;
-    const now = performance.now();
-    if (now - this.lastSent >= SEND_EVERY_MS) {
-      this.flushMove(x, y, now);
-    } else {
-      this.pendingMove = { x, y };
-      clearTimeout(this.moveTimer);
-      this.moveTimer = setTimeout(() => {
-        if (this.pendingMove) this.flushMove(this.pendingMove.x, this.pendingMove.y, performance.now());
-      }, SEND_EVERY_MS - (now - this.lastSent));
+  stopSharing() {
+    this.pointer = null;
+    this.pointerMoved = false;
+    this.outbox = [];
+    if (this.sharing) {
+      this.sharing = false;
+      this.deps.send({ t: 'cur', off: true });
     }
   }
 
-  flushMove(x, y, now) {
-    if (this.private) return;
-    this.pendingMove = null;
+  /** Called every frame: record where the pointer is, send a batch when due. */
+  sample(now) {
+    if (this.pointerMoved && this.pointer) {
+      this.pointerMoved = false;
+      this.outbox.push({ x: this.pointer.x, y: this.pointer.y, t: now });
+    }
+    if (!this.outbox.length || now - this.lastSent < SEND_EVERY_MS) return;
+    if (this.private || !this.deps.isOtherOnline()) {
+      this.outbox = []; // nobody to send to: save the message
+      return;
+    }
+    const batch = downsample(this.outbox, MAX_SAMPLES);
+    const t0 = batch[0].t;
+    this.deps.send({ t: 'cur', p: batch.map((s) => [round4(s.x), round4(s.y), Math.round(s.t - t0)]) });
+    this.outbox = [];
     this.lastSent = now;
-    this.lastX = x;
-    this.lastY = y;
-    this.deps.send({ t: 'cur', x, y });
+    this.sharing = true;
   }
 
   /** Messages relayed from the other person. */
@@ -82,7 +97,7 @@ export class Presence {
     if (!view || !view.seats[seat]) return;
     if (msg.t === 'cur') {
       if (msg.off) this.hideCursor(seat);
-      else this.moveCursor(seat, msg.x, msg.y, view);
+      else if (Array.isArray(msg.p)) this.queuePath(seat, msg.p, view);
     } else if (msg.t === 'hover') {
       this.deps.table.setPeek(seat, msg.on);
     } else if (msg.t === 'tap') {
@@ -99,7 +114,7 @@ export class Presence {
       const el = h('div', { class: 'cursor', html: svg });
       el.append(label);
       this.layer.append(el);
-      entry = { el, label, x: 0, y: 0, tx: 0, ty: 0, seenAt: 0, visible: false };
+      entry = { el, label, queue: [], from: null, x: 0, y: 0, seenAt: 0, visible: false };
       this.remote.set(seat, entry);
     }
     entry.el.style.setProperty('--pc', colorHex(seatInfo.color));
@@ -112,44 +127,71 @@ export class Presence {
     if (on === this.private) return;
     this.private = on;
     if (on) {
-      this.pendingMove = null;
-      clearTimeout(this.moveTimer);
-      this.deps.send({ t: 'cur', off: true });
+      this.stopSharing();
       for (const seat of this.remote.keys()) this.hideCursor(seat);
     }
   }
 
-  moveCursor(seat, x, y, view) {
-    if (this.deps.isCompact() || this.private) return;
+  /** Schedule a batch of points for playback on a short fixed delay. */
+  queuePath(seat, points, view) {
+    if (this.deps.isCompact() || this.private || !points.length) return;
     const entry = this.cursorEl(seat, view);
-    entry.tx = x * this.board.offsetWidth;
-    entry.ty = y * this.board.offsetHeight;
-    if (!entry.visible) {
-      entry.x = entry.tx;
-      entry.y = entry.ty;
+    const now = performance.now();
+    const W = this.board.offsetWidth;
+    const H = this.board.offsetHeight;
+    const span = points[points.length - 1][2];
+    for (const [x, y, dt] of points) {
+      // The newest point lands PLAYBACK_DELAY_MS from now; earlier ones keep their spacing.
+      let at = now + PLAYBACK_DELAY_MS - (span - dt);
+      const last = entry.queue.length ? entry.queue[entry.queue.length - 1] : entry.from;
+      if (last && at <= last.at) at = last.at + 1;
+      entry.queue.push({ x: x * W, y: y * H, at });
     }
-    entry.visible = true;
-    entry.seenAt = performance.now();
-    entry.el.classList.add('show');
+    if (!entry.visible) {
+      // Appearing: start at the first point straight away, no slide in from elsewhere.
+      const first = entry.queue.shift();
+      entry.from = { ...first, at: now };
+      entry.x = first.x;
+      entry.y = first.y;
+      entry.visible = true;
+      entry.el.classList.add('show');
+    }
+    // Way behind (hidden tab, network stall): drop the backlog and catch up.
+    const tail = entry.queue[entry.queue.length - 1];
+    if (tail && tail.at - now > MAX_BACKLOG_MS) {
+      entry.from = { ...tail, at: now };
+      entry.queue = [];
+    }
+    entry.seenAt = now;
   }
 
   hideCursor(seat) {
     const entry = this.remote.get(seat);
     if (!entry) return;
     entry.visible = false;
+    entry.queue = [];
+    entry.from = null;
     entry.el.classList.remove('show');
   }
 
   loop() {
     const now = performance.now();
+    this.sample(now);
     for (const entry of this.remote.values()) {
-      if (!entry.visible) continue;
-      // Ease toward the latest position: smooth at ~15 updates a second.
-      entry.x += (entry.tx - entry.x) * 0.35;
-      entry.y += (entry.ty - entry.y) * 0.35;
+      if (!entry.visible || !entry.from) continue;
+      // Advance past points whose time has come, then interpolate to the next.
+      while (entry.queue.length && entry.queue[0].at <= now) entry.from = entry.queue.shift();
+      const next = entry.queue[0];
+      if (next) {
+        const f = Math.min(1, Math.max(0, (now - entry.from.at) / (next.at - entry.from.at)));
+        entry.x = entry.from.x + (next.x - entry.from.x) * f;
+        entry.y = entry.from.y + (next.y - entry.from.y) * f;
+      } else {
+        entry.x = entry.from.x;
+        entry.y = entry.from.y;
+      }
       entry.el.style.transform = `translate3d(${entry.x.toFixed(1)}px, ${entry.y.toFixed(1)}px, 0)`;
-      const idle = now - entry.seenAt > IDLE_FADE_MS;
-      entry.el.classList.toggle('idle', idle);
+      entry.el.classList.toggle('idle', now - entry.seenAt > IDLE_FADE_MS);
     }
     this.frame = requestAnimationFrame(() => this.loop());
   }
@@ -186,4 +228,16 @@ export class Presence {
   destroy() {
     cancelAnimationFrame(this.frame);
   }
+}
+
+function round4(v) {
+  return Math.round(v * 10000) / 10000;
+}
+
+/** Keep the first and last samples and an even spread in between. */
+function downsample(samples, max) {
+  if (samples.length <= max) return samples;
+  const out = [];
+  for (let i = 0; i < max; i++) out.push(samples[Math.round((i * (samples.length - 1)) / (max - 1))]);
+  return out;
 }

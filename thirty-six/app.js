@@ -238,7 +238,12 @@ function buildRoom() {
       if (latest && latest.you !== null) showRoom(latest);
     },
   });
-  r.presence = new Presence({ table, send: (p) => conn.sendRaw(p), isCompact: () => room && room.stage.classList.contains('compact') });
+  r.presence = new Presence({
+    table,
+    send: (p) => conn.sendRaw(p),
+    isCompact: () => room && room.stage.classList.contains('compact'),
+    isOtherOnline: () => Boolean(latest && latest.you !== null && latest.online.some((on, i) => on && i !== latest.you)),
+  });
   table.board.append(r.keepsake.el, settings.el);
   r.toast = h('div', { class: 'toast', attrs: { role: 'status', 'aria-live': 'polite' } });
   r.offline = h('div', { class: 'offline-bar', text: 'Reconnecting...' });

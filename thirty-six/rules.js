@@ -281,8 +281,11 @@ export function moveOnTarget(state) {
  *   { type: 'propose', kind }      kind = 'moveOn' | 'restart'
  *   { type: 'respond', accept }    answer the other person's proposal
  *   { type: 'cancel' }             withdraw your own proposal
- *   { type: 'finale', on }         toggle the eye-contact ending
+ *   { type: 'color', color }       change your colour (any time; not one already taken)
  *   { type: 'finish' }             show the end table once the cards run out
+ *
+ * The eye-contact ending is chosen by whoever creates the room
+ * (createRoom({ finale })) and can't be changed afterwards.
  */
 export function applyAction(state, seat, action, now) {
   if (!action || typeof action.type !== 'string') fail('BAD_ACTION');
@@ -490,14 +493,10 @@ const HANDLERS = {
     state.proposal = null;
   },
 
-  finale(state, _seat, { on }) {
-    if (state.phase === 'done') fail('WRONG_PHASE');
-    if (state.finaleDrawn) fail('ALREADY_DRAWN');
-    state.settings.finale = Boolean(on);
-    // Turning it off can leave a "move on to the ending" proposal pointing nowhere.
-    if (state.proposal && state.proposal.kind === 'moveOn' && !canProposeMoveOnIgnoringProposal(state)) {
-      state.proposal = null;
-    }
+  color(state, seat, { color }) {
+    if (!COLOR_IDS.has(color)) fail('BAD_COLOR');
+    if (state.seats.some((s, i) => i !== seat && s.color === color)) fail('COLOR_TAKEN');
+    state.seats[seat].color = color;
   },
 
   finish(state, _seat, _action, now) {
@@ -508,14 +507,6 @@ const HANDLERS = {
     state.finishedAt = now;
   },
 };
-
-function canProposeMoveOnIgnoringProposal(state) {
-  const saved = state.proposal;
-  state.proposal = null;
-  const ok = canProposeMoveOn(state);
-  state.proposal = saved;
-  return ok;
-}
 
 function rpsWinner(picks) {
   const seats = Object.keys(picks).map(Number);

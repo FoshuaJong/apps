@@ -134,6 +134,8 @@ function onError(msg) {
     screen.form.setError(msg.code);
     return;
   }
+  // A refused colour pick (the other person just took it) snaps back to the truth.
+  if (room) room.settings.sync();
   if (LOUD_ERRORS[msg.code]) toast(LOUD_ERRORS[msg.code]);
   else if (msg.code !== 'NOT_FOUND') console.debug('thirty-six: ignored', msg.code);
 }
@@ -183,8 +185,9 @@ function showRoom(msg) {
   if (view.phase === 'rps' || room.hold || view.rps.reveal) room.rps.update(view, you);
   room.keepsake.update(view, you);
   room.history.update(view);
-  room.settings.update(view);
+  room.settings.update(view, you);
   room.presence.syncOnline(online);
+  room.presence.syncColors(view);
   room.presence.setPrivate(view.phase === 'rps' && !room.hold);
   table.board.classList.toggle('holding', Boolean(room.hold));
   mount({ kind: 'room', el: room.stage });
@@ -200,6 +203,10 @@ function buildRoom() {
   const settings = new SettingsPopover({
     act,
     onTheme: applyTheme,
+    onColor: (color) => {
+      prefs.set({ color }); // default for the next room too
+      act({ type: 'color', color });
+    },
     toggleMute,
     isMuted: () => prefs.muted,
     copyLink,

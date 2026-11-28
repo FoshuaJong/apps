@@ -48,6 +48,44 @@ export function themePicker(onPick) {
 }
 
 /**
+ * Colour swatches. `taken` colours are disabled. `sync()` re-applies the state
+ * (used by settings when the other player changes colour, or a pick is refused).
+ */
+export function colorPicker({ selected = null, taken = [], onPick = () => {} }) {
+  let current = selected;
+  let takenSet = new Set(taken);
+  const swatches = COLORS.map((c) => h('button', {
+    class: 'swatch',
+    type: 'button',
+    style: { '--sw': c.hex },
+    on: {
+      click: () => {
+        if (takenSet.has(c.id)) return;
+        sync(c.id, [...takenSet]);
+        onPick(c.id);
+      },
+    },
+  }));
+  function sync(nextSelected, nextTaken) {
+    current = nextSelected;
+    takenSet = new Set(nextTaken);
+    swatches.forEach((sw, i) => {
+      const c = COLORS[i];
+      const isTaken = takenSet.has(c.id);
+      sw.disabled = isTaken;
+      sw.setAttribute('aria-label', `${c.label}${isTaken ? ' (taken)' : ''}`);
+      sw.setAttribute('aria-pressed', String(c.id === current));
+    });
+  }
+  sync(selected, taken);
+  return {
+    el: h('div', { class: 'swatches', attrs: { role: 'group', 'aria-label': 'Colour' } }, swatches),
+    sync,
+    get value() { return current; },
+  };
+}
+
+/**
  * Name + colour + theme (+ optional ending checkbox) form.
  * `taken` = colour ids already used in the room.
  */
@@ -60,18 +98,8 @@ function profileForm({ submitLabel, taken = [], takenNames = [], withFinale = fa
     autocomplete: 'nickname',
     attrs: { 'aria-label': 'Your name', placeholder: 'Your name', spellcheck: 'false' },
   });
-  let chosen = COLORS.find((c) => c.id === prefs.color && !taken.includes(c.id)) || COLORS.find((c) => !taken.includes(c.id));
-  const swatches = COLORS.map((c) => h('button', {
-    class: 'swatch',
-    type: 'button',
-    disabled: taken.includes(c.id),
-    style: { '--sw': c.hex },
-    attrs: { 'aria-label': `${c.label}${taken.includes(c.id) ? ' (taken)' : ''}`, 'aria-pressed': String(chosen && chosen.id === c.id) },
-    on: { click: () => { chosen = c; syncSwatches(); } },
-  }));
-  function syncSwatches() {
-    swatches.forEach((s, i) => s.setAttribute('aria-pressed', String(chosen && chosen.id === COLORS[i].id)));
-  }
+  const initialColor = COLORS.find((c) => c.id === prefs.color && !taken.includes(c.id)) || COLORS.find((c) => !taken.includes(c.id));
+  const colors = colorPicker({ selected: initialColor ? initialColor.id : null, taken });
   const themes = themePicker(onTheme);
   const finale = withFinale ? h('input', { type: 'checkbox', class: 'check', id: 'finale-check' }) : null;
   const error = h('p', { class: 'form-error', attrs: { role: 'alert' } });
@@ -86,15 +114,16 @@ function profileForm({ submitLabel, taken = [], takenNames = [], withFinale = fa
         const clean = cleanName(name.value);
         if (!clean) return setError('NAME_REQUIRED');
         if (takenNames.some((n) => n.toLocaleLowerCase() === clean.toLocaleLowerCase())) return setError('NAME_TAKEN');
-        if (!chosen) return setError('BAD_COLOR');
+        const color = colors.value;
+        if (!color) return setError('BAD_COLOR');
         setError(null);
-        prefs.set({ name: clean, color: chosen.id });
-        onSubmit({ name: clean, color: chosen.id, finale: finale ? finale.checked : false });
+        prefs.set({ name: clean, color });
+        onSubmit({ name: clean, color, finale: finale ? finale.checked : false });
       },
     },
   },
   h('label', { class: 'form-label', text: 'Your name' }), name,
-  h('span', { class: 'form-label', text: 'Your colour' }), h('div', { class: 'swatches' }, swatches),
+  h('span', { class: 'form-label', text: 'Your colour' }), colors.el,
   h('span', { class: 'form-label', text: 'Theme · just for your screen, change it any time' }), themes.el,
   finale ? h('label', { class: 'finale-option', attrs: { for: 'finale-check' } }, finale,
     h('span', {}, h('span', { class: 'finale-main', text: 'You’ll be able to see each other (in person or on camera)' }),

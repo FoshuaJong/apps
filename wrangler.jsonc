@@ -35,6 +35,10 @@
 			{
 				"name": "EDH_CLOCK",
 				"class_name": "EDHClock"
+			},
+			{
+				"name": "THIRTY_SIX",
+				"class_name": "ThirtySixRoom"
 			}
 		]
 	},
@@ -42,6 +46,10 @@
 		{
 			"tag": "v1",
 			"new_sqlite_classes": ["EDHClock"]
+		},
+		{
+			"tag": "v2",
+			"new_sqlite_classes": ["ThirtySixRoom"]
 		}
 	],
 	"unsafe": {

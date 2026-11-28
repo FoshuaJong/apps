@@ -7,6 +7,7 @@ Cloudflare Worker that powers `apps.fong.nz`. Routes API calls to handlers; ever
 | Path prefix | Handler |
 |---|---|
 | `/cpsat/api/*` | `cpsat_api.js` |
+| `/thirty-six/api/*`, `/thirty-six/r/*`, `/36` | `thirty_six_api.js` (+ `ThirtySixRoom` Durable Object) |
 | Everything else | `static_proxy.js` → `env.ASSETS` |
 
 ## Local dev

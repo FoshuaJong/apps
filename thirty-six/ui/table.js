@@ -4,9 +4,9 @@
 
 import { DECK } from '../deck.js';
 import {
-  canDraw, canProposeMoveOn, cardById, cardHasName, cardText, COLORS, isOutOfCards, moveOnTarget,
+  canDraw, canProposeMoveOn, canProposeWrapUp, cardById, cardHasName, cardText, COLORS, isOutOfCards, moveOnTarget,
   nextDrawer, otherNameFor, perspectiveSeat, remainingInSet, setCards, SET_COUNT, STICKERS,
-  timerRemaining, upcomingCard,
+  timerRemaining, upcomingCard, wrapUpPlan,
 } from '../rules.js';
 import { CardText } from './cardface.js';
 import { animate, clear, h, icon, seeded, setText, show, toggle, wait } from './dom.js';
@@ -337,6 +337,7 @@ export class Table {
       const total = isFinale ? 1 : setCards(v, g.set).length;
       const left = isFinale ? (v.finaleDrawn ? 0 : 1) : remainingInSet(v, g.set);
       const skipped = isFinale ? 0 : v.sets[g.set].skipped.length;
+      const wrapped = (v.wrapped || []).filter((w) => w.set === g.set).length;
       const isUpcoming = Boolean(upcoming) && upcoming.setIdx === g.set;
       const opened = isFinale ? v.finaleDrawn || isUpcoming : g.set <= v.setIdx;
 
@@ -349,6 +350,7 @@ export class Table {
       g.deck.disabled = !(isUpcoming && myDraw);
       let countText;
       if (isFinale) countText = v.finaleDrawn ? 'played' : 'last';
+      else if (left === 0 && wrapped > 0) countText = `${wrapped} passed`;
       else if (left === 0 && skipped > 0) countText = `${skipped} skipped`;
       else if (left === 0) countText = 'done';
       else if (left === total) countText = `${total} cards`;
@@ -537,6 +539,12 @@ export class Table {
       el.remove();
       return;
     }
+    if (!this.view.played.some((p) => p.cardId === card.id)) {
+      // Drawn but never read, then the game was wrapped up: it isn't on any pile.
+      animate(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-16px) scale(0.96)' }],
+        { duration: 360, easing: 'ease-in', fill: 'forwards' }).then(() => el.remove());
+      return;
+    }
     this.flying.add(card.id);
     // Take it out of the slot so the next card can land while this one flies.
     el.classList.add('filing');
@@ -570,8 +578,12 @@ export class Table {
     else if (v.phase === 'rps' || this.holding) text = 'Rock, paper, scissors. Winner draws first';
     else if (v.phase === 'done') text = '';
     else if (v.proposal) {
-      const target = moveOnLabel(v);
-      text = v.proposal.by === you ? `Asked to move on to ${target}` : `${this.name(v.proposal.by)} wants to move on to ${target}`;
+      const mine = v.proposal.by === you;
+      if (v.proposal.kind === 'wrapUp') text = mine ? 'Asked to wrap up' : `${this.name(v.proposal.by)} wants to wrap up`;
+      else {
+        const target = moveOnLabel(v);
+        text = mine ? `Asked to move on to ${target}` : `${this.name(v.proposal.by)} wants to move on to ${target}`;
+      }
       who = v.proposal.by;
     } else if (!cur || cur.resolved) {
       if (isOutOfCards(v)) text = 'That was the last card';
@@ -683,38 +695,56 @@ export class Table {
     return false;
   }
 
-  // ─── Footnote: move on, proposals ─────────────────────────────────────────
+  // ─── Footnote: move on, wrap up, proposals ────────────────────────────────
 
   renderFootnote() {
     const v = this.view;
     const you = this.you;
-    const key = JSON.stringify([v.phase, v.proposal, you, v.phase === 'play' && canProposeMoveOn(v), moveOnTarget(v), v.seats.map((s) => s.name)]);
+    const playing = v.phase === 'play';
+    const plan = playing ? wrapUpPlan(v) : null;
+    const key = JSON.stringify([v.phase, v.proposal, you, playing && canProposeMoveOn(v), moveOnTarget(v), plan, v.seats.map((s) => s.name)]);
     if (key === this.footKey) return;
     this.footKey = key;
     clear(this.footnote);
-    if (v.phase !== 'play') return;
+    if (!playing) return;
     const target = moveOnLabel(v);
-    if (v.proposal && v.proposal.kind === 'moveOn') {
-      if (v.proposal.by === you) {
+    const p = v.proposal;
+    if (p && (p.kind === 'moveOn' || p.kind === 'wrapUp')) {
+      if (p.by === you) {
         this.footnote.append(h('span', { class: 'foot-text', text: `Waiting for ${this.name(this.other())} to agree...` }),
           h('button', { class: 'link', text: 'Cancel', on: { click: () => this.deps.act({ type: 'cancel' }) } }));
       } else {
+        const wrap = p.kind === 'wrapUp';
         this.footnote.append(h('div', { class: 'prompt' },
-          h('span', { text: `Move on to ${target}?` }),
-          h('button', { class: 'btn primary small', text: 'Move on', on: { click: () => this.deps.act({ type: 'respond', accept: true }) } }),
+          h('span', { text: wrap ? wrapUpQuestion(plan) : `Move on to ${target}?` }),
+          h('button', { class: 'btn primary small', text: wrap ? 'Wrap up' : 'Move on', on: { click: () => this.deps.act({ type: 'respond', accept: true }) } }),
           h('button', { class: 'btn quiet small', text: 'Not yet', on: { click: () => this.deps.act({ type: 'respond', accept: false }) } })));
       }
       return;
     }
+    const links = [];
     if (canProposeMoveOn(v)) {
       const left = remainingInSet(v, v.setIdx);
-      this.footnote.append(h('button', {
+      links.push(h('button', {
         class: 'link',
         dataset: { anchor: 'move-on' },
         text: moveOnTarget(v) === 'finale' ? `Skip to the ending (${left} left in ${setLabel(v.setIdx)})` : `Move on to ${target}`,
         on: { click: () => this.deps.act({ type: 'propose', kind: 'moveOn' }) },
       }));
     }
+    if (you !== null && canProposeWrapUp(v)) {
+      links.push(h('button', {
+        class: 'link',
+        dataset: { anchor: 'wrap-up' },
+        text: 'Wrap up',
+        attrs: { title: 'End the game now and see your table' },
+        on: { click: () => this.deps.act({ type: 'propose', kind: 'wrapUp' }) },
+      }));
+    }
+    links.forEach((el, i) => {
+      if (i > 0) this.footnote.append(h('span', { class: 'foot-sep', attrs: { 'aria-hidden': 'true' }, text: '·' }));
+      this.footnote.append(el);
+    });
   }
 
   // ─── Timers ───────────────────────────────────────────────────────────────
@@ -766,6 +796,13 @@ export class Table {
   destroy() {
     clearInterval(this.tickTimer);
   }
+}
+
+/** What the other person is agreeing to when they accept a wrap-up. */
+function wrapUpQuestion(plan) {
+  if (plan && plan.ending === 'pass' && plan.cards === 0) return 'Skip the ending and wrap up?';
+  if (plan && plan.ending === 'keep') return 'Wrap up now? The rest count as passed, then the ending.';
+  return 'Wrap up now? The rest count as passed.';
 }
 
 function moveOnLabel(v) {

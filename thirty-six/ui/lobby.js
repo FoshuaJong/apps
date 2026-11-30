@@ -144,7 +144,8 @@ function profileForm({ submitLabel, taken = [], takenNames = [], withFinale = fa
 
 function shell(...children) {
   return h('main', { class: 'lobby' },
-    h('a', { class: 'back-link', href: '/', text: '← apps' }),
+    // The standalone build marks its page with <meta name="standalone"> and has no index to go back to.
+    document.querySelector('meta[name="standalone"]') ? null : h('a', { class: 'back-link', href: '/', text: '← apps' }),
     h('div', { class: 'lobby-card' }, ...children));
 }
 

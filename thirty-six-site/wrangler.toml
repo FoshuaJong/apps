@@ -1,0 +1,12 @@
+# Standalone copy of Thirty-Six on a pages.dev address with nothing linking it to fong.nz.
+# The game logic and rooms still live in the `apps` Worker (../wrangler.jsonc); this
+# project serves the same static files and forwards /thirty-six/api/* to it.
+#
+# Change `name` before the first deploy: it becomes <name>.pages.dev, and names are global.
+name = "thirty-six-questions"
+pages_build_output_dir = "./dist"
+compatibility_date = "2025-09-27"
+
+[[services]]
+binding = "APPS"
+service = "apps"

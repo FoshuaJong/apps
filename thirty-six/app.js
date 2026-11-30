@@ -90,7 +90,7 @@ function showHome() {
 
 function enterRoom(code, joinProfile = null) {
   if (!CODE_RE.test(code)) {
-    showMessage("That link doesn't look right", 'Room links look like apps.fong.nz/thirty-six/r/K7QX7Z. Check the link, or start a new room.');
+    showMessage("That link doesn't look right", `Room links look like ${location.host}/thirty-six/r/K7QX7Z. Check the link, or start a new room.`);
     return;
   }
   autoJoin = joinProfile;
